@@ -1,0 +1,23 @@
+@import "tailwindcss";
+
+@theme {
+    --color-rc-primary: #c1121f;
+}
+
+@layer base {
+    body {
+        font-family: "Nunito", sans-serif;
+        background-color: #f8fafc;
+        color: #0f172a;
+    }
+}
+
+@layer utilities {
+    .hide-scroll {
+        -ms-overflow-style: none;
+        scrollbar-width: none;
+    }
+    .hide-scroll::-webkit-scrollbar {
+        display: none;
+    }
+}
