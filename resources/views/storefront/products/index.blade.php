@@ -1,6 +1,5 @@
 <x-storefront.layout>
     <style>
-        /* Ẩn thanh cuộn của sidebar để giao diện gọn gàng */
         .hide-scroll {
             -ms-overflow-style: none;
             scrollbar-width: none;
@@ -10,126 +9,252 @@
         }
     </style>
 
-    <div class="max-w-[1400px] w-full mx-auto px-4 sm:px-6 mt-4 pb-24" 
-         x-data="{ 
-            mobileFilterOpen: false, 
-            
-            /* Logic Sắp xếp Đồng thời */
-            isNewest: true, 
-            priceSortState: 0, 
-            
-            /* Logic Bộ lọc Danh mục */
-            genderFilter: 'all', 
-            selectedCategories: [], 
-            openCategories: {
-                ao: false,
-                quan: false
-            },
-            
-            /* Logic Khoảng giá */
+    @php
+        $fallbackImg = 'https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?q=80&w=400';
+
+        $resolveImage = function (?string $path) use ($fallbackImg): string {
+            if (empty($path)) {
+                return $fallbackImg;
+            }
+            $trimmed = trim($path);
+            if (\Illuminate\Support\Str::startsWith($trimmed, ['http://', 'https://'])) {
+                return $trimmed;
+            }
+            $cleanPath = ltrim($trimmed, '/');
+            $productImgRel = 'images/products/' . basename($cleanPath);
+
+            if (\Illuminate\Support\Str::startsWith($cleanPath, 'images/products/') && file_exists(public_path($cleanPath))) {
+                return asset($cleanPath);
+            }
+            if (file_exists(public_path($productImgRel))) {
+                return asset($productImgRel);
+            }
+            if (file_exists(public_path($cleanPath))) {
+                return asset($cleanPath);
+            }
+            return $fallbackImg;
+        };
+
+        $wishlistedSet = array_flip($wishlistedIds ?? []);
+        $initialSelectedCats = isset($activeCategoryId) && $activeCategoryId ? [(string) $activeCategoryId] : [];
+        $initialIsNewest = ($sort ?? 'latest') !== 'bestseller';
+    @endphp
+
+    <div class="max-w-[1400px] w-full mx-auto px-4 sm:px-6 mt-4 pb-24"
+         x-data="{
+            mobileFilterOpen: false,
+            isNewest: {{ $initialIsNewest ? 'true' : 'false' }},
+            priceSortState: 0,
+            genderFilter: 'all',
+            selectedCategories: @js($initialSelectedCats),
             minPrice: '',
             maxPrice: '',
+            isAuthenticated: {{ Auth::check() ? 'true' : 'false' }},
+            csrfToken: '{{ csrf_token() }}',
 
-            /* Hàm Reset tất cả bộ lọc */
             resetFilters() {
                 this.genderFilter = 'all';
                 this.selectedCategories = [];
+                this.minPrice = '';
+                this.maxPrice = '';
+            },
+
+            async toggleWish(productId, state) {
+                if (!this.isAuthenticated) {
+                    window.location.href = '{{ route('login') }}';
+                    return;
+                }
+                try {
+                    const res = await fetch(`/profile/wishlist/toggle/${productId}`, {
+                        method: 'POST',
+                        headers: {
+                            'X-CSRF-TOKEN': this.csrfToken,
+                            'Accept': 'application/json'
+                        }
+                    });
+                    if (res.ok) {
+                        state.liked = !state.liked;
+                    }
+                } catch (e) {
+                    console.error(e);
+                }
             }
          }">
-        
+
         <nav class="flex items-center gap-1.5 text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-5">
             <a href="/" class="hover:text-[#C1121F] transition-colors">Trang Chủ</a>
             <span>/</span>
-            <span class="text-[#C1121F]">Tất Cả Sản Phẩm</span>
+            <span class="text-[#C1121F]">{{ ($sort ?? '') === 'bestseller' ? 'Sản Phẩm Bán Chạy' : 'Tất Cả Sản Phẩm' }}</span>
         </nav>
 
         <div class="flex flex-col lg:flex-row gap-5 lg:gap-6 items-start relative">
-            
+
             <!-- SIDEBAR BỘ LỌC -->
             <aside class="hidden lg:flex flex-col w-[230px] shrink-0 bg-white rounded-xl p-4 shadow-sm border border-slate-100 sticky top-24">
-                
-                <div class="flex items-center gap-2 border-b border-slate-100 pb-2 mb-3">
-                    <svg class="w-4 h-4 text-slate-900" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3c2.755 0 5.455.232 8.083.678.533.09.917.556.917 1.096v1.044a2.25 2.25 0 01-.659 1.591l-5.432 5.432a2.25 2.25 0 00-.659 1.591v2.927a2.25 2.25 0 01-1.244 2.013L9.75 21v-6.568a2.25 2.25 0 00-.659-1.591L3.659 7.409A2.25 2.25 0 013 5.818V4.774c0-.54.384-1.006.917-1.096A48.32 48.32 0 0112 3z"></path></svg>
-                    <h2 class="font-black text-[12px] uppercase tracking-wider text-slate-900">BỘ LỌC</h2>
+                <div class="flex items-center justify-between border-b border-slate-100 pb-2 mb-3">
+                    <div class="flex items-center gap-2">
+                        <svg class="w-4 h-4 text-slate-900" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3c2.755 0 5.455.232 8.083.678.533.09.917.556.917 1.096v1.044a2.25 2.25 0 01-.659 1.591l-5.432 5.432a2.25 2.25 0 00-.659 1.591v2.927a2.25 2.25 0 01-1.244 2.013L9.75 21v-6.568a2.25 2.25 0 00-.659-1.591L3.659 7.409A2.25 2.25 0 013 5.818V4.774c0-.54.384-1.006.917-1.096A48.32 48.32 0 0112 3z"></path>
+                        </svg>
+                        <h2 class="font-black text-[12px] uppercase tracking-wider text-slate-900">BỘ LỌC</h2>
+                    </div>
+                    <a href="/products" class="text-[10px] font-bold text-[#C1121F] hover:underline">Đặt lại</a>
                 </div>
-                
-                <div class="mb-4">
-                    
-                    <!-- ĐÃ SỬA: Nút "Tất cả sản phẩm" tích hợp Checkbox đồng bộ -->
-                    <label class="flex items-center gap-2.5 cursor-pointer py-1.5 mb-2 group border-b border-slate-50">
-                        <input type="checkbox" 
-                               :checked="genderFilter === 'all' && selectedCategories.length === 0"
-                               @click="resetFilters()"
-                               class="w-3.5 h-3.5 rounded border-slate-300 text-[#C1121F] focus:ring-[#C1121F] accent-[#C1121F]">
-                        <span class="font-black text-xs transition-colors"
-                              :class="genderFilter === 'all' && selectedCategories.length === 0 ? 'text-[#C1121F]' : 'text-slate-700 group-hover:text-[#C1121F]'">
-                            Tất cả sản phẩm
-                        </span>
-                    </label>
-                    
-                    <!-- Lọc Nam / Nữ -->
-                    <div class="grid grid-cols-2 gap-2 my-2.5">
-                        <label class="cursor-pointer relative">
-                            <input type="radio" name="gender" value="nam" x-model="genderFilter" class="peer sr-only">
-                            <div class="py-1 text-center rounded-md border text-[11px] font-bold transition-all peer-checked:bg-[#0068FF] peer-checked:text-white peer-checked:border-[#0068FF] border-slate-200 text-slate-600 hover:border-[#0068FF]">Nam</div>
-                        </label>
-                        <label class="cursor-pointer relative">
-                            <input type="radio" name="gender" value="nu" x-model="genderFilter" class="peer sr-only">
-                            <div class="py-1 text-center rounded-md border text-[11px] font-bold transition-all peer-checked:bg-pink-500 peer-checked:text-white peer-checked:border-pink-500 border-slate-200 text-slate-600 hover:border-pink-500">Nữ</div>
-                        </label>
+
+                <form method="GET" action="/products" id="desktopFilterForm" class="space-y-4">
+                    @if (($sort ?? 'latest') !== 'latest')
+                        <input type="hidden" name="sort" value="{{ $sort }}">
+                    @endif
+
+                    <div>
+                        <label class="text-[10px] font-black text-slate-400 uppercase tracking-wider block mb-1">Tìm kiếm</label>
+                        <input type="text" name="q" value="{{ request('q') }}" placeholder="Tên hoặc mã SKU..."
+                            class="w-full bg-slate-50 border border-slate-200 text-[11px] font-semibold text-slate-800 rounded-md px-2.5 py-1.5 outline-none focus:border-[#C1121F] transition-colors">
                     </div>
 
-                    <!-- Danh sách Checkbox đa lựa chọn -->
-                    <ul class="space-y-1 text-[11px] font-bold text-slate-700 mt-3">
-                        @forelse ($categories as $category)
-                            <li>
-                                <label class="flex items-center gap-2 cursor-pointer py-1 group">
-                                    <input type="checkbox" value="{{ $category->id }}" x-model="selectedCategories" class="w-3.5 h-3.5 rounded border-slate-300 text-[#C1121F] focus:ring-[#C1121F] accent-[#C1121F]">
-                                    <span class="group-hover:text-[#C1121F] transition-colors" :class="selectedCategories.includes('{{ $category->id }}') ? 'text-[#C1121F]' : ''">{{ $category->name }}</span>
-                                </label>
-                            </li>
-                        @empty
-                            <li class="text-[11px] text-slate-400 font-semibold">Chưa có danh mục nào.</li>
-                        @endforelse
-                    </ul>
-                </div>
+                    <div>
+                        <a href="/products{{ ($sort ?? 'latest') !== 'latest' ? '?sort=' . $sort : '' }}"
+                        class="flex items-center gap-2.5 py-1.5 mb-2 group border-b border-slate-50">
+                            <input type="checkbox"
+                                {{ (isset($categoryIds) && $categoryIds->isEmpty()) && (($genderParam ?? 'all') === 'all') && is_null($minPrice ?? null) && is_null($maxPrice ?? null) && !request()->filled('q') && empty($brandId ?? null) && empty($colorParam ?? null) && empty($sizeParam ?? null) ? 'checked' : '' }}
+                                onchange="window.location.href = this.closest('a').href"
+                                class="w-3.5 h-3.5 rounded border-slate-300 text-[#C1121F] focus:ring-[#C1121F] accent-[#C1121F] cursor-pointer">
+                            <span class="font-black text-xs text-[#C1121F] group-hover:underline">Tất cả sản phẩm</span>
+                        </a>
 
-                <div class="h-px w-full bg-slate-100 mb-4"></div>
+                        <div class="grid grid-cols-3 gap-1.5 my-2.5">
+                            <label class="cursor-pointer relative">
+                                <input type="radio" name="gender" value="all" {{ ($genderParam ?? 'all') === 'all' ? 'checked' : '' }}
+                                    onchange="this.form.submit()" class="peer sr-only">
+                                <div class="py-1 text-center rounded-md border text-[10px] font-bold transition-all peer-checked:bg-slate-800 peer-checked:text-white peer-checked:border-slate-800 border-slate-200 text-slate-600 hover:border-slate-400">
+                                    Tất cả
+                                </div>
+                            </label>
+                            <label class="cursor-pointer relative">
+                                <input type="radio" name="gender" value="nam" {{ ($genderParam ?? 'all') === 'nam' ? 'checked' : '' }}
+                                    onchange="this.form.submit()" class="peer sr-only">
+                                <div class="py-1 text-center rounded-md border text-[10px] font-bold transition-all peer-checked:bg-[#0068FF] peer-checked:text-white peer-checked:border-[#0068FF] border-slate-200 text-slate-600 hover:border-[#0068FF]">
+                                    Nam
+                                </div>
+                            </label>
+                            <label class="cursor-pointer relative">
+                                <input type="radio" name="gender" value="nu" {{ ($genderParam ?? 'all') === 'nu' ? 'checked' : '' }}
+                                    onchange="this.form.submit()" class="peer sr-only">
+                                <div class="py-1 text-center rounded-md border text-[10px] font-bold transition-all peer-checked:bg-pink-500 peer-checked:text-white peer-checked:border-pink-500 border-slate-200 text-slate-600 hover:border-pink-500">
+                                    Nữ
+                                </div>
+                            </label>
+                        </div>
 
-                <!-- KHOẢNG GIÁ -->
-                <div>
-                    <h3 class="font-black text-[10px] text-slate-400 uppercase tracking-wider mb-2">Khoảng giá (đ)</h3>
-                    <div class="flex items-center gap-1.5 mb-2.5">
-                        <input type="number" x-model="minPrice" placeholder="Từ" class="w-full bg-slate-50 border border-slate-200 text-[10px] font-bold text-slate-800 rounded-md px-2 py-1.5 outline-none focus:border-[#C1121F] transition-colors">
-                        <span class="text-slate-400 font-bold">-</span>
-                        <input type="number" x-model="maxPrice" placeholder="Đến" class="w-full bg-slate-50 border border-slate-200 text-[10px] font-bold text-slate-800 rounded-md px-2 py-1.5 outline-none focus:border-[#C1121F] transition-colors">
+                        <ul class="space-y-1 text-[11px] font-bold text-slate-700 mt-3 max-h-48 overflow-y-auto hide-scroll">
+                            @forelse ($categories as $category)
+                                @php
+                                    $isChecked = isset($categoryIds) && $categoryIds->contains($category->id);
+                                @endphp
+                                <li>
+                                    <label class="flex items-center gap-2 cursor-pointer py-1 group">
+                                        <input type="checkbox" name="categories[]" value="{{ $category->id }}"
+                                            {{ $isChecked ? 'checked' : '' }}
+                                            onchange="this.form.submit()"
+                                            class="w-3.5 h-3.5 rounded border-slate-300 text-[#C1121F] focus:ring-[#C1121F] accent-[#C1121F]">
+                                        <span class="group-hover:text-[#C1121F] transition-colors {{ $isChecked ? 'text-[#C1121F]' : '' }}">
+                                            {{ $category->name }}
+                                        </span>
+                                    </label>
+                                </li>
+                            @empty
+                                <li class="text-[11px] text-slate-400 font-semibold">Chưa có danh mục nào.</li>
+                            @endforelse
+                        </ul>
                     </div>
-                    <button class="w-full bg-slate-900 hover:bg-black text-white text-[10px] font-black uppercase tracking-widest py-1.5 rounded-md transition-colors">
-                        Áp Dụng
-                    </button>
-                </div>
+
+                    @if (($brands ?? collect())->isNotEmpty())
+                        <div class="h-px w-full bg-slate-100"></div>
+                        <div>
+                            <h3 class="font-black text-[10px] text-slate-400 uppercase tracking-wider mb-1.5">Thương hiệu</h3>
+                            <select name="brand" onchange="this.form.submit()"
+                                    class="w-full bg-slate-50 border border-slate-200 text-[11px] font-bold text-slate-800 rounded-md px-2 py-1.5 outline-none focus:border-[#C1121F] transition-colors">
+                                <option value="">Tất cả thương hiệu</option>
+                                @foreach ($brands as $b)
+                                    <option value="{{ $b->id }}" {{ (string) ($brandId ?? '') === (string) $b->id ? 'selected' : '' }}>
+                                        {{ $b->name }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+                    @endif
+
+                    @if (($colors ?? collect())->isNotEmpty() || ($sizes ?? collect())->isNotEmpty())
+                        <div class="h-px w-full bg-slate-100"></div>
+                        <div class="grid grid-cols-2 gap-1.5">
+                            <div>
+                                <label class="text-[10px] font-black text-slate-400 uppercase tracking-wider block mb-1">Màu sắc</label>
+                                <select name="color" onchange="this.form.submit()"
+                                        class="w-full bg-slate-50 border border-slate-200 text-[10px] font-bold text-slate-800 rounded-md px-1.5 py-1.5 outline-none focus:border-[#C1121F] transition-colors">
+                                    <option value="">Tất cả</option>
+                                    @foreach ($colors as $c)
+                                        <option value="{{ $c }}" {{ ($colorParam ?? '') === $c ? 'selected' : '' }}>
+                                            {{ $c}}
+                                        </option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div>
+                                <label class="text-[10px] font-black text-slate-400 uppercase tracking-wider block mb-1">Size</label>
+                                <select name="size" onchange="this.form.submit()"
+                                        class="w-full bg-slate-50 border border-slate-200 text-[10px] font-bold text-slate-800 rounded-md px-1.5 py-1.5 outline-none focus:border-[#C1121F] transition-colors">
+                                    <option value="">Tất cả</option>
+                                    @foreach ($sizes as $s)
+                                        <option value="{{ $s}}" {{ ($sizeParam ?? '') === $s? 'selected' : '' }}>
+                                            {{ $s}}
+                                        </option>
+                                    @endforeach
+                                </select>
+                            </div>
+                        </div>
+                    @endif
+
+                    <div class="h-px w-full bg-slate-100"></div>
+
+                    <div>
+                        <h3 class="font-black text-[10px] text-slate-400 uppercase tracking-wider mb-2">Khoảng giá (đ)</h3>
+                        <div class="flex items-center gap-1.5 mb-2.5">
+                            <input type="number" name="min_price" value="{{ $minPrice ?? '' }}" placeholder="Từ"
+                                class="w-full bg-slate-50 border border-slate-200 text-[10px] font-bold text-slate-800 rounded-md px-2 py-1.5 outline-none focus:border-[#C1121F] transition-colors">
+                            <span class="text-slate-400 font-bold">-</span>
+                            <input type="number" name="max_price" value="{{ $maxPrice ?? '' }}" placeholder="Đến"
+                                class="w-full bg-slate-50 border border-slate-200 text-[10px] font-bold text-slate-800 rounded-md px-2 py-1.5 outline-none focus:border-[#C1121F] transition-colors">
+                        </div>
+                        <button type="submit"
+                                class="w-full bg-slate-900 hover:bg-black text-white text-[10px] font-black uppercase tracking-widest py-1.5 rounded-md transition-colors cursor-pointer">
+                            Áp Dụng
+                        </button>
+                    </div>
+                </form>
             </aside>
 
             <!-- KHU VỰC HIỂN THỊ SẢN PHẨM BÊN PHẢI -->
             <div class="flex-1 w-full min-w-0">
-                
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
-                    <h1 class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">Danh sách sản phẩm <span class="text-sm text-slate-400 font-bold ml-1">({{ $products->count() }})</span></h1>
-                    
+                    <h1 class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+                        {{ ($sort ?? '') === 'bestseller' ? 'Sản phẩm bán chạy' : 'Danh sách sản phẩm' }}
+                        <span class="text-sm text-slate-400 font-bold ml-1">({{ $products->count() }})</span>
+                    </h1>
+
                     <div class="flex items-center gap-2 self-end sm:self-auto w-full sm:w-auto">
                         <button @click="mobileFilterOpen = true" class="lg:hidden flex items-center justify-center gap-1.5 bg-white border border-slate-200 text-slate-700 font-bold text-xs px-3 py-2 rounded-xl flex-1">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3c2.755 0 5.455.232 8.083.678.533.09.917.556.917 1.096v1.044a2.25 2.25 0 01-.659 1.591l-5.432 5.432a2.25 2.25 0 00-.659 1.591v2.927a2.25 2.25 0 01-1.244 2.013L9.75 21v-6.568a2.25 2.25 0 00-.659-1.591L3.659 7.409A2.25 2.25 0 013 5.818V4.774c0-.54.384-1.006.917-1.096A48.32 48.32 0 0112 3z"></path></svg>
                             Bộ lọc
                         </button>
-                        
+
                         <div class="flex items-center gap-2">
-                            <button @click="isNewest = !isNewest" 
+                            <button @click="isNewest = !isNewest"
                                     class="px-3 py-2 rounded-lg text-xs font-bold border transition-colors flex items-center justify-center whitespace-nowrap select-none"
                                     :class="isNewest ? 'bg-[#C1121F] text-white border-[#C1121F] shadow-sm' : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'">
                                 Mới nhất
                             </button>
-                            
-                            <button @click="priceSortState = (priceSortState + 1) % 3" 
+
+                            <button @click="priceSortState = (priceSortState + 1) % 3"
                                     class="flex items-center justify-between w-[60px] px-2.5 py-2 rounded-lg text-xs font-bold border transition-colors whitespace-nowrap select-none"
                                     :class="priceSortState !== 0 ? 'bg-[#C1121F] text-white border-[#C1121F] shadow-sm' : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'">
                                 <span>Giá</span>
@@ -152,18 +277,27 @@
                 <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 gap-3">
                     @forelse ($products as $product)
                         @php
-                            $imageUrl = $product->image;
-                            if (empty($imageUrl)) {
-                                $imageUrl = 'https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?q=80&w=400';
-                            } elseif (!\Illuminate\Support\Str::startsWith($imageUrl, ['http://', 'https://'])) {
-                                $imageUrl = asset($imageUrl);
-                            }
+                            $imageUrl = $resolveImage($product->image);
+                            $discount = (int) ($product->promotion?->discount_percent ?? 0);
+                            $finalPrice = $discount > 0
+                                ? $product->price * (100 - $discount) / 100
+                                : $product->price;
+                            $isLiked = isset($wishlistedSet[$product->id]);
                         @endphp
-                        <div @click="window.location.href='/products/{{ $product->id }}'" class="bg-white rounded-xl p-2 sm:p-2.5 shadow-sm hover:shadow-md transition-all duration-300 border border-slate-100 group flex flex-col cursor-pointer min-w-0">
+                        <div @click="window.location.href='{{ route('product.show', $product->id) }}'"
+                             class="bg-white rounded-xl p-2 sm:p-2.5 shadow-sm hover:shadow-md transition-all duration-300 border border-slate-100 group flex flex-col cursor-pointer min-w-0">
                             <div class="relative overflow-hidden rounded-lg bg-slate-50 aspect-[4/5] mb-2 shrink-0">
-                                <span class="absolute top-1.5 left-1.5 bg-[#C1121F] text-white text-[9px] font-black px-1.5 py-0.5 rounded shadow-sm z-10">Hot</span>
+                                <div class="absolute top-1.5 left-1.5 flex gap-1 z-10">
+                                    <span class="bg-[#C1121F] text-white text-[9px] font-black px-1.5 py-0.5 rounded shadow-sm">
+                                        {{ ($sort ?? '') === 'bestseller' ? 'Best' : 'Hot' }}
+                                    </span>
+                                    @if ($discount > 0)
+                                        <span class="bg-purple-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded shadow-sm">-{{ $discount }}%</span>
+                                    @endif
+                                </div>
 
-                                <button x-data="{ liked: false }" @click.stop="liked = !liked"
+                                <button x-data="{ liked: {{ $isLiked ? 'true' : 'false' }} }"
+                                        @click.stop="toggleWish({{ $product->id }}, $data)"
                                         class="absolute top-2 right-2 w-8 h-8 bg-white rounded-full flex items-center justify-center shadow-md z-10 transition-all"
                                         :class="liked ? 'text-[#C1121F]' : 'text-slate-500 hover:text-[#C1121F]'">
                                     <svg x-show="!liked" class="w-4 h-4 transition-transform hover:scale-110" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
@@ -174,11 +308,11 @@
                                     </svg>
                                 </button>
 
-                                <img src="{{ $imageUrl }}" alt="{{ $product->name }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?q=80&w=400';">
+                                <img src="{{ $imageUrl }}" alt="{{ $product->name }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" onerror="this.onerror=null;this.src='{{ $fallbackImg }}';">
 
                                 <div class="absolute inset-x-0 bottom-0 p-1 flex gap-1 translate-y-full opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300 ease-out bg-gradient-to-t from-black/60 to-transparent pt-8">
-                                    <button @click.stop="flyToCart($event)" class="w-7 h-7 bg-white text-slate-900 rounded-md hover:bg-slate-100 flex justify-center items-center shrink-0 shadow-sm"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"></path></svg></button>
-                                    <button @click.stop="if(!$store.auth.isLoggedIn) { alert('Vui lòng đăng nhập!'); window.location.href='/login'; } else { $store.cart.count++; window.location.href='/checkout'; }" class="flex-1 bg-[#C1121F] text-white font-black text-[9px] py-1 rounded-md hover:bg-red-800 shadow-sm uppercase tracking-wide">Mua Ngay</button>
+                                    <button @click.stop="if(typeof flyToCart === 'function') flyToCart($event); else alert('Đã thêm vào giỏ!');" class="w-7 h-7 bg-white text-slate-900 rounded-md hover:bg-slate-100 flex justify-center items-center shrink-0 shadow-sm"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"></path></svg></button>
+                                    <a href="{{ route('product.show', $product->id) }}" @click.stop class="flex-1 text-center bg-[#C1121F] text-white font-black text-[9px] py-1 rounded-md hover:bg-red-800 shadow-sm uppercase tracking-wide">Mua Ngay</a>
                                 </div>
                             </div>
 
@@ -186,14 +320,22 @@
                                 <h3 class="font-bold text-slate-800 text-[11px] line-clamp-1 mb-1 group-hover:text-[#C1121F] transition-colors">{{ $product->name }}</h3>
                                 <p class="text-[10px] text-slate-400 mb-1 line-clamp-2">{{ $product->category?->name ?? 'Chưa phân loại' }}</p>
                                 <div class="flex flex-col leading-none">
-                                    <span class="text-[#C1121F] font-black text-[13px]">{{ number_format($product->price, 0, ',', '.') }}đ</span>
+                                    <div class="flex items-baseline gap-1.5">
+                                        <span class="text-[#C1121F] font-black text-[13px]">{{ number_format($finalPrice, 0, ',', '.') }}đ</span>
+                                        @if ($discount > 0)
+                                            <span class="text-slate-400 line-through text-[9px] font-semibold">{{ number_format($product->price, 0, ',', '.') }}đ</span>
+                                        @endif
+                                    </div>
                                     <span class="text-slate-400 text-[9px] font-semibold mt-0.5">{{ $product->quantity }} còn hàng</span>
                                 </div>
                             </div>
                         </div>
                     @empty
-                        <div class="col-span-full rounded-xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-                            Chưa có sản phẩm nào để hiển thị.
+                        <div class="col-span-full rounded-xl border border-dashed border-slate-200 bg-white p-8 text-center space-y-3">
+                            <p class="text-sm font-semibold text-slate-500">Không có sản phẩm nào phù hợp với bộ lọc hiện tại.</p>
+                            <a href="/products" class="inline-block bg-[#C1121F] text-white text-xs font-black px-4 py-2 rounded-lg hover:bg-red-800 transition-colors">
+                                Đặt lại bộ lọc
+                            </a>
                         </div>
                     @endforelse
                 </div>

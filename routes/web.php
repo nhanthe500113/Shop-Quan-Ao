@@ -1,5 +1,8 @@
 <?php
 
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\LoginController;
 use App\Http\Controllers\HomeController;
@@ -9,12 +12,16 @@ use App\Http\Controllers\AdminCategoryController;
 use App\Http\Controllers\ExcelImportController;
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\Wishlist;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\CheckoutController;
 use Illuminate\Http\Request;
 use App\Http\Controllers\ChatbotController;
 use App\Http\Controllers\Admin\DashboardController;
 use Illuminate\Support\Facades\Http;
+use App\Models\Brand;
+use App\Models\ProductVariant;
+use Illuminate\Support\Facades\Schema;
 
 /*
 |--------------------------------------------------------------------------
@@ -56,24 +63,210 @@ Route::get('/flash-sale', function () {
 Route::post('/api/chatbot', [ChatbotController::class, 'handleChat']);
 
 // Nhóm Sản phẩm (Đã trỏ vào thư mục con products)
-Route::get('/products', function () {
-    $products = Product::where('status', 'active')->with('category')->latest()->get();
+Route::get('/products', function (Request $request) {
+    $today = Carbon::today()->toDateString();
+
+    $hasGenderCol = Schema::hasTable('products') && Schema::hasColumn('products', 'gender');
+    $hasBrandCol = Schema::hasTable('products') && Schema::hasColumn('products', 'brand_id');
+    $hasVariantTable = Schema::hasTable('product_variants');
+
+    $relations = [
+        'category',
+        'promotion' => function ($q) use ($today) {
+            $q->where('status', 'active')
+                ->where(function ($sub) use ($today) {
+                    $sub->whereNull('start_date')->orWhere('start_date', '<=', $today);
+                })
+                ->where(function ($sub) use ($today) {
+                    $sub->whereNull('end_date')->orWhere('end_date', '>=', $today);
+                });
+        },
+    ];
+    if ($hasBrandCol) {
+        $relations[] = 'brand';
+    }
+    if ($hasVariantTable) {
+        $relations[] = 'variants';
+    }
+
+    $query = Product::query()
+        ->where('status', 'active')
+        ->with($relations);
+
+    // 1. Tìm kiếm từ khóa (tên hoặc SKU)
+    if ($request->filled('q')) {
+        $keyword = trim((string) $request->query('q'));
+        $query->where(function ($q) use ($keyword) {
+            $q->where('name', 'like', '%' . $keyword . '%')
+                ->orWhere('sku', 'like', '%' . $keyword . '%');
+        });
+    }
+
+    // 2. Lọc theo 1 hoặc nhiều danh mục (category=1 hoặc categories[]=1&categories[]=2)
+    $categoryIds = collect();
+    if ($request->filled('category')) {
+        $catParam = $request->query('category');
+        if (is_numeric($catParam)) {
+            $categoryIds->push((int) $catParam);
+        } elseif (!in_array($catParam, ['new', 'khac'], true)) {
+            $matched = Category::where('status', 'active')
+                ->where('name', 'like', '%' . str_replace('-', ' ', (string) $catParam) . '%')
+                ->first();
+            if ($matched) {
+                $categoryIds->push($matched->id);
+            }
+        }
+    }
+    if ($request->filled('categories') && is_array($request->query('categories'))) {
+        foreach ($request->query('categories') as $cid) {
+            if (is_numeric($cid)) {
+                $categoryIds->push((int) $cid);
+            }
+        }
+    }
+    $categoryIds = $categoryIds->unique()->values();
+    if ($categoryIds->isNotEmpty()) {
+        $query->whereIn('category_id', $categoryIds->all());
+    }
+
+    // 3. Lọc theo giới tính (nam -> male, nu -> female, unisex)
+    $genderParam = strtolower((string) $request->query('gender', 'all'));
+    if ($hasGenderCol && in_array($genderParam, ['nam', 'male', 'nu', 'female', 'unisex'], true)) {
+        $dbGender = match ($genderParam) {
+            'nam', 'male' => 'male',
+            'nu', 'female' => 'female',
+            default => 'unisex',
+        };
+        $query->whereIn('gender', [$dbGender, 'unisex']);
+    }
+
+    // 4. Lọc theo thương hiệu
+    $brandId = $request->filled('brand') && is_numeric($request->query('brand'))
+        ? (int) $request->query('brand')
+        : null;
+    if ($hasBrandCol && $brandId) {
+        $query->where('brand_id', $brandId);
+    }
+
+    // 5. Lọc theo màu sắc / kích thước (qua bảng product_variants)
+    $colorParam = trim((string) $request->query('color', ''));
+    $sizeParam = trim((string) $request->query('size', ''));
+    if ($hasVariantTable && ($colorParam !== '' || $sizeParam !== '')) {
+        $query->whereHas('variants', function ($vq) use ($colorParam, $sizeParam) {
+            if ($colorParam !== '') {
+                $vq->where('color', $colorParam);
+            }
+            if ($sizeParam !== '') {
+                $vq->where('size', $sizeParam);
+            }
+        });
+    }
+
+    // 6. Lọc theo khoảng giá
+    $minPrice = $request->filled('min_price') && is_numeric($request->query('min_price'))
+        ? (float) $request->query('min_price')
+        : null;
+    $maxPrice = $request->filled('max_price') && is_numeric($request->query('max_price'))
+        ? (float) $request->query('max_price')
+        : null;
+
+    if ($minPrice !== null) {
+        $query->where('price', '>=', $minPrice);
+    }
+    if ($maxPrice !== null) {
+        $query->where('price', '<=', $maxPrice);
+    }
+
+    // 7. Sắp xếp
+    $sort = (string) $request->query('sort', 'latest');
+    if ($sort === 'bestseller') {
+        $soldSub = DB::table('order_items')
+            ->join('orders', 'order_items.order_id', '=', 'orders.id')
+            ->where('orders.status', '!=', 'cancelled')
+            ->select('order_items.product_id', DB::raw('SUM(order_items.quantity) as total_sold'))
+            ->groupBy('order_items.product_id');
+
+        $query->leftJoinSub($soldSub, 'sales', function ($join) {
+            $join->on('products.id', '=', 'sales.product_id');
+        })
+            ->select('products.*', DB::raw('COALESCE(sales.total_sold, 0) as sold_count'))
+            ->orderByDesc('sold_count')
+            ->latest('products.created_at');
+    } elseif ($sort === 'price_asc') {
+        $query->orderBy('price', 'asc');
+    } elseif ($sort === 'price_desc') {
+        $query->orderBy('price', 'desc');
+    } else {
+        $query->latest('created_at');
+    }
+
+    $products = $query->get();
     $categories = Category::where('status', 'active')->orderBy('name')->get();
+    $brands = Schema::hasTable('brands') ? Brand::where('status', 'active')->orderBy('name')->get() : collect();
+    $colors = $hasVariantTable ? ProductVariant::select('color')->distinct()->pluck('color') : collect();
+    $sizes = $hasVariantTable ? ProductVariant::select('size')->distinct()->pluck('size') : collect();
 
-    return view('storefront.products.index', compact('products', 'categories'));
+    $wishlistedIds = Auth::check()
+        ? Wishlist::where('user_id', Auth::id())->pluck('product_id')->all()
+        : [];
+
+    return view('storefront.products.index', compact(
+        'products',
+        'categories',
+        'brands',
+        'colors',
+        'sizes',
+        'wishlistedIds',
+        'categoryIds',
+        'genderParam',
+        'brandId',
+        'colorParam',
+        'sizeParam',
+        'minPrice',
+        'maxPrice',
+        'sort'
+    ));
 });
-Route::get('/products/{id}', function ($id) {
 
-    $product = Product::with('category')
-        ->where('status','active')
+Route::get('/products/{id}', function ($id) {
+    $today = Carbon::today()->toDateString();
+
+    $promotionLoader = function ($q) use ($today) {
+        $q->where('status', 'active')
+            ->where(function ($sub) use ($today) {
+                $sub->whereNull('start_date')->orWhere('start_date', '<=', $today);
+            })
+            ->where(function ($sub) use ($today) {
+                $sub->whereNull('end_date')->orWhere('end_date', '>=', $today);
+            });
+    };
+
+    $product = Product::with(['category', 'promotion' => $promotionLoader])
+        ->where('status', 'active')
         ->findOrFail($id);
 
-    return view(
-        'storefront.products.show',
-        compact('product')
-    );
+    $relatedProducts = Product::query()
+        ->where('status', 'active')
+        ->where('id', '!=', $product->id)
+        ->when($product->category_id, function ($q) use ($product) {
+            $q->orderByRaw('CASE WHEN category_id = ? THEN 0 ELSE 1 END', [$product->category_id]);
+        })
+        ->with(['category', 'promotion' => $promotionLoader])
+        ->latest('created_at')
+        ->take(6)
+        ->get();
 
+    $wishlistedIds = Auth::check()
+        ? Wishlist::where('user_id', Auth::id())->pluck('product_id')->all()
+        : [];
+
+    return view('storefront.products.show', compact(
+        'product',
+        'relatedProducts',
+        'wishlistedIds'
+    ));
 })->name('product.show');
+
 // Nhóm Bộ sưu tập (Đã trỏ vào thư mục con collections)
 Route::view('/collections', 'storefront.collections.index');
 Route::get('/collections/{slug}', function ($slug) {
