@@ -37,7 +37,6 @@
             $fileName = basename($cleanPath);
             $productImgRel = 'images/products/' . $fileName;
 
-            // Ưu tiên đối chiếu file trong public/images/products/
             if (\Illuminate\Support\Str::startsWith($cleanPath, 'images/products/') && file_exists(public_path($cleanPath))) {
                 return asset($cleanPath);
             }
@@ -53,7 +52,6 @@
             return $fallbackImg;
         };
 
-        // Helper tìm ID danh mục theo từ khóa tên danh mục trong DB
         $findCategoryId = function (array $keywords) use ($categories): ?int {
             foreach ($categories as $cat) {
                 $lower = \Illuminate\Support\Str::lower($cat->name);
@@ -76,8 +74,6 @@
             ['label' => 'Khác', 'cat_id' => null, 'fallback' => 'khac', 'icon' => 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z'],
         ];
 
-        $namCatId = $findCategoryId(['nam', 'men']);
-        $nuCatId = $findCategoryId(['nữ', 'nu', 'women']);
         $wishlistedSet = array_flip($wishlistedIds ?? []);
     @endphp
 
@@ -241,7 +237,8 @@
                                 @endif
                             </div>
 
-                            <button x-data="{ liked: {{ $isLiked ? 'true' : 'false' }} }"
+                            <button type="button"
+                                    x-data="{ liked: {{ $isLiked ? 'true' : 'false' }} }"
                                     @click.stop="toggleWish({{ $product->id }}, $data)"
                                     class="absolute top-3 right-3 w-8 h-8 bg-white/90 backdrop-blur-sm rounded-full flex items-center justify-center shadow-sm z-10 transition-colors"
                                     :class="liked ? 'text-[#C1121F]' : 'text-slate-400 hover:text-[#C1121F]'">
@@ -250,9 +247,17 @@
 
                             <img src="{{ $imageUrl }}" alt="{{ $product->name }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" onerror="this.onerror=null;this.src='{{ $fallbackImg }}';">
 
-                            <div class="absolute inset-x-0 bottom-0 p-3 flex gap-2 translate-y-full opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300 ease-out bg-gradient-to-t from-black/60 to-transparent pt-12">
-                                <button @click.stop="alert('Đã thêm vào giỏ!')" class="flex-1 bg-white text-slate-900 font-bold text-[13px] py-2.5 rounded-xl hover:bg-slate-100 transition-colors">Thêm Giỏ</button>
-                                <a href="{{ route('product.show', $product->id) }}" @click.stop class="flex-1 text-center bg-[#C1121F] text-white font-bold text-[13px] py-2.5 rounded-xl hover:bg-red-800 shadow-md transition-colors">Mua Ngay</a>
+                            <div class="absolute inset-x-0 bottom-0 p-1 flex gap-1 translate-y-full opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300 ease-out bg-gradient-to-t from-black/60 to-transparent pt-8">
+                                <button type="button"
+                                        @click.stop="rcAddToCart({ productId: {{ $product->id }}, quantity: 1, event: $event })"
+                                        class="w-7 h-7 bg-white text-slate-900 rounded-md hover:bg-slate-100 flex justify-center items-center shrink-0 shadow-sm cursor-pointer">
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"></path></svg>
+                                </button>
+                                <button type="button"
+                                        @click.stop="rcAddToCart({ productId: {{ $product->id }}, quantity: 1, goTo: '/checkout', event: $event })"
+                                        class="flex-1 text-center bg-[#C1121F] text-white font-black text-[9px] py-1 rounded-md hover:bg-red-800 shadow-sm uppercase tracking-wide cursor-pointer">
+                                    Mua Ngay
+                                </button>
                             </div>
                         </div>
                         <div class="px-2 pb-2 flex flex-col flex-grow justify-end">
@@ -321,7 +326,8 @@
                                 @endif
                             </div>
 
-                            <button x-data="{ liked: {{ $isLiked ? 'true' : 'false' }} }"
+                            <button type="button"
+                                    x-data="{ liked: {{ $isLiked ? 'true' : 'false' }} }"
                                     @click.stop="toggleWish({{ $product->id }}, $data)"
                                     class="absolute top-3 right-3 w-8 h-8 bg-white/90 backdrop-blur-sm rounded-full flex items-center justify-center shadow-sm z-10 transition-colors"
                                     :class="liked ? 'text-[#C1121F]' : 'text-slate-400 hover:text-[#C1121F]'">
@@ -330,9 +336,17 @@
 
                             <img src="{{ $imageUrl }}" alt="{{ $product->name }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" onerror="this.onerror=null;this.src='{{ $fallbackImg }}';">
 
-                            <div class="absolute inset-x-0 bottom-0 p-3 flex gap-2 translate-y-full opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300 ease-out bg-gradient-to-t from-black/60 to-transparent pt-12">
-                                <button @click.stop="alert('Đã thêm vào giỏ!')" class="flex-1 bg-white text-slate-900 font-bold text-[13px] py-2.5 rounded-xl hover:bg-slate-100 transition-colors">Thêm Giỏ</button>
-                                <a href="{{ route('product.show', $product->id) }}" @click.stop class="flex-1 text-center bg-[#C1121F] text-white font-bold text-[13px] py-2.5 rounded-xl hover:bg-red-800 shadow-md transition-colors">Mua Ngay</a>
+                            <div class="absolute inset-x-0 bottom-0 p-1 flex gap-1 translate-y-full opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300 ease-out bg-gradient-to-t from-black/60 to-transparent pt-8">
+                                <button type="button"
+                                        @click.stop="rcAddToCart({ productId: {{ $product->id }}, quantity: 1, event: $event })"
+                                        class="w-7 h-7 bg-white text-slate-900 rounded-md hover:bg-slate-100 flex justify-center items-center shrink-0 shadow-sm cursor-pointer">
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"></path></svg>
+                                </button>
+                                <button type="button"
+                                        @click.stop="rcAddToCart({ productId: {{ $product->id }}, quantity: 1, goTo: '/checkout', event: $event })"
+                                        class="flex-1 text-center bg-[#C1121F] text-white font-black text-[9px] py-1 rounded-md hover:bg-red-800 shadow-sm uppercase tracking-wide cursor-pointer">
+                                    Mua Ngay
+                                </button>
                             </div>
                         </div>
                         <div class="px-2 pb-2 flex flex-col flex-grow justify-end">

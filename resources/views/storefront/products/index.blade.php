@@ -89,7 +89,6 @@
 
         <div class="flex flex-col lg:flex-row gap-5 lg:gap-6 items-start relative">
 
-            <!-- SIDEBAR BỘ LỌC -->
             <aside class="hidden lg:flex flex-col w-[230px] shrink-0 bg-white rounded-xl p-4 shadow-sm border border-slate-100 sticky top-24">
                 <div class="flex items-center justify-between border-b border-slate-100 pb-2 mb-3">
                     <div class="flex items-center gap-2">
@@ -194,7 +193,7 @@
                                     <option value="">Tất cả</option>
                                     @foreach ($colors as $c)
                                         <option value="{{ $c }}" {{ ($colorParam ?? '') === $c ? 'selected' : '' }}>
-                                            {{ $c}}
+                                            {{ $c }}
                                         </option>
                                     @endforeach
                                 </select>
@@ -205,8 +204,8 @@
                                         class="w-full bg-slate-50 border border-slate-200 text-[10px] font-bold text-slate-800 rounded-md px-1.5 py-1.5 outline-none focus:border-[#C1121F] transition-colors">
                                     <option value="">Tất cả</option>
                                     @foreach ($sizes as $s)
-                                        <option value="{{ $s}}" {{ ($sizeParam ?? '') === $s? 'selected' : '' }}>
-                                            {{ $s}}
+                                        <option value="{{ $s }}" {{ ($sizeParam ?? '') === $s ? 'selected' : '' }}>
+                                            {{ $s }}
                                         </option>
                                     @endforeach
                                 </select>
@@ -233,7 +232,6 @@
                 </form>
             </aside>
 
-            <!-- KHU VỰC HIỂN THỊ SẢN PHẨM BÊN PHẢI -->
             <div class="flex-1 w-full min-w-0">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
                     <h1 class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
@@ -242,19 +240,19 @@
                     </h1>
 
                     <div class="flex items-center gap-2 self-end sm:self-auto w-full sm:w-auto">
-                        <button @click="mobileFilterOpen = true" class="lg:hidden flex items-center justify-center gap-1.5 bg-white border border-slate-200 text-slate-700 font-bold text-xs px-3 py-2 rounded-xl flex-1">
+                        <button type="button" @click="mobileFilterOpen = true" class="lg:hidden flex items-center justify-center gap-1.5 bg-white border border-slate-200 text-slate-700 font-bold text-xs px-3 py-2 rounded-xl flex-1">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3c2.755 0 5.455.232 8.083.678.533.09.917.556.917 1.096v1.044a2.25 2.25 0 01-.659 1.591l-5.432 5.432a2.25 2.25 0 00-.659 1.591v2.927a2.25 2.25 0 01-1.244 2.013L9.75 21v-6.568a2.25 2.25 0 00-.659-1.591L3.659 7.409A2.25 2.25 0 013 5.818V4.774c0-.54.384-1.006.917-1.096A48.32 48.32 0 0112 3z"></path></svg>
                             Bộ lọc
                         </button>
 
                         <div class="flex items-center gap-2">
-                            <button @click="isNewest = !isNewest"
+                            <button type="button" @click="isNewest = !isNewest"
                                     class="px-3 py-2 rounded-lg text-xs font-bold border transition-colors flex items-center justify-center whitespace-nowrap select-none"
                                     :class="isNewest ? 'bg-[#C1121F] text-white border-[#C1121F] shadow-sm' : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'">
                                 Mới nhất
                             </button>
 
-                            <button @click="priceSortState = (priceSortState + 1) % 3"
+                            <button type="button" @click="priceSortState = (priceSortState + 1) % 3"
                                     class="flex items-center justify-between w-[60px] px-2.5 py-2 rounded-lg text-xs font-bold border transition-colors whitespace-nowrap select-none"
                                     :class="priceSortState !== 0 ? 'bg-[#C1121F] text-white border-[#C1121F] shadow-sm' : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'">
                                 <span>Giá</span>
@@ -296,7 +294,8 @@
                                     @endif
                                 </div>
 
-                                <button x-data="{ liked: {{ $isLiked ? 'true' : 'false' }} }"
+                                <button type="button"
+                                        x-data="{ liked: {{ $isLiked ? 'true' : 'false' }} }"
                                         @click.stop="toggleWish({{ $product->id }}, $data)"
                                         class="absolute top-2 right-2 w-8 h-8 bg-white rounded-full flex items-center justify-center shadow-md z-10 transition-all"
                                         :class="liked ? 'text-[#C1121F]' : 'text-slate-500 hover:text-[#C1121F]'">
@@ -311,8 +310,16 @@
                                 <img src="{{ $imageUrl }}" alt="{{ $product->name }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" onerror="this.onerror=null;this.src='{{ $fallbackImg }}';">
 
                                 <div class="absolute inset-x-0 bottom-0 p-1 flex gap-1 translate-y-full opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300 ease-out bg-gradient-to-t from-black/60 to-transparent pt-8">
-                                    <button @click.stop="if(typeof flyToCart === 'function') flyToCart($event); else alert('Đã thêm vào giỏ!');" class="w-7 h-7 bg-white text-slate-900 rounded-md hover:bg-slate-100 flex justify-center items-center shrink-0 shadow-sm"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"></path></svg></button>
-                                    <a href="{{ route('product.show', $product->id) }}" @click.stop class="flex-1 text-center bg-[#C1121F] text-white font-black text-[9px] py-1 rounded-md hover:bg-red-800 shadow-sm uppercase tracking-wide">Mua Ngay</a>
+                                    <button type="button"
+                                            @click.stop="rcAddToCart({ productId: {{ $product->id }}, quantity: 1, event: $event })"
+                                            class="w-7 h-7 bg-white text-slate-900 rounded-md hover:bg-slate-100 flex justify-center items-center shrink-0 shadow-sm cursor-pointer">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"></path></svg>
+                                    </button>
+                                    <button type="button"
+                                            @click.stop="rcAddToCart({ productId: {{ $product->id }}, quantity: 1, goTo: '/checkout', event: $event })"
+                                            class="flex-1 text-center bg-[#C1121F] text-white font-black text-[9px] py-1 rounded-md hover:bg-red-800 shadow-sm uppercase tracking-wide cursor-pointer">
+                                        Mua Ngay
+                                    </button>
                                 </div>
                             </div>
 
@@ -341,11 +348,11 @@
                 </div>
 
                 <div class="mt-8 flex items-center justify-center gap-1.5">
-                    <button class="w-7 h-7 flex items-center justify-center rounded-lg bg-white border border-slate-200 text-slate-400 disabled:opacity-50"><svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7"></path></svg></button>
-                    <button class="w-7 h-7 flex items-center justify-center rounded-lg bg-[#C1121F] text-white font-black text-[11px] shadow-sm">1</button>
-                    <button class="w-7 h-7 flex items-center justify-center rounded-lg bg-white border border-slate-200 text-slate-700 font-bold text-[11px] hover:border-[#C1121F] hover:text-[#C1121F] hover:bg-red-50 transition-colors cursor-pointer">2</button>
+                    <button type="button" class="w-7 h-7 flex items-center justify-center rounded-lg bg-white border border-slate-200 text-slate-400 disabled:opacity-50"><svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7"></path></svg></button>
+                    <button type="button" class="w-7 h-7 flex items-center justify-center rounded-lg bg-[#C1121F] text-white font-black text-[11px] shadow-sm">1</button>
+                    <button type="button" class="w-7 h-7 flex items-center justify-center rounded-lg bg-white border border-slate-200 text-slate-700 font-bold text-[11px] hover:border-[#C1121F] hover:text-[#C1121F] hover:bg-red-50 transition-colors cursor-pointer">2</button>
                     <span class="text-slate-400 font-bold px-0.5 text-xs">...</span>
-                    <button class="w-7 h-7 flex items-center justify-center rounded-lg bg-white border border-slate-200 text-slate-400 hover:text-[#C1121F] hover:border-[#C1121F] hover:bg-red-50 transition-colors cursor-pointer"><svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"></path></svg></button>
+                    <button type="button" class="w-7 h-7 flex items-center justify-center rounded-lg bg-white border border-slate-200 text-slate-400 hover:text-[#C1121F] hover:border-[#C1121F] hover:bg-red-50 transition-colors cursor-pointer"><svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"></path></svg></button>
                 </div>
             </div>
         </div>

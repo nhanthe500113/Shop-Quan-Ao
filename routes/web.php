@@ -13,6 +13,7 @@ use App\Http\Controllers\ExcelImportController;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\Wishlist;
+use App\Http\Controllers\CartController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\CheckoutController;
 use Illuminate\Http\Request;
@@ -44,12 +45,21 @@ Route::get('/auth/google/callback', [LoginController::class, 'handleGoogleCallba
 |--------------------------------------------------------------------------
 */
 Route::get('/', [HomeController::class, 'index']);
-Route::get('/cart', function () {
-    return view('storefront.cart');
-});
-Route::get('/checkout', function () {
-    return view('storefront.checkout');
-});
+
+Route::get('/cart', [CartController::class, 'index'])->name('cart.index');
+Route::post('/cart/add', [CartController::class, 'add'])->name('cart.add');
+Route::post('/cart/qty', [CartController::class, 'updateQty'])->name('cart.qty');
+Route::post('/cart/remove', [CartController::class, 'remove'])->name('cart.remove');
+Route::post('/cart/prepare-checkout', [CartController::class, 'prepareCheckout'])->name('cart.prepare-checkout');
+
+Route::get('/checkout', [CheckoutController::class, 'show'])->name('checkout.show');
+Route::post('/checkout', [CheckoutController::class, 'store'])->name('checkout.store');
+Route::post('/checkout/zalopay/create', [CheckoutController::class, 'createSandboxOrder'])->name('checkout.zalopay.create');
+Route::get('/checkout/zalopay/status/{appTransId}', [CheckoutController::class, 'zalopayStatus'])->name('checkout.zalopay.status');
+Route::get('/checkout/zalopay/callback', [CheckoutController::class, 'zalopayCallback'])->name('checkout.zalopay.callback');
+Route::post('/checkout/zalopay/webhook', [CheckoutController::class, 'zalopayWebhook'])->name('checkout.zalopay.webhook');
+Route::get('/order-success/{order}', [CheckoutController::class, 'success'])->name('order.success');
+
 Route::get('/order-success', function () {
     return view('storefront.order-success');
 });
@@ -338,19 +348,7 @@ Route::get('/fastbuy', function (Request $request) {
 
 Route::middleware('auth')->group(function () {
 
-    Route::post(
-        '/fastbuycheckout',
-        [CheckoutController::class,'show']
-    )->name('checkout.show');
-
-    Route::post(
-        '/payment/process',
-        [PaymentController::class,'processPayment']
-    )->name('payment.process');
-
-    Route::get(
-        '/payment/success',
-        [PaymentController::class,'paymentSuccess']
-    )->name('payment.success');
+    Route::post('/checkout/zalopay/create', [CheckoutController::class, 'createSandboxOrder'])->name('checkout.zalopay.create');
+    Route::get('/checkout/zalopay/return', [CheckoutController::class, 'zalopayCallback'])->name('checkout.zalopay.callback');
 
 });

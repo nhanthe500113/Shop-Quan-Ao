@@ -167,12 +167,15 @@
                             <span class="w-8 text-center font-black text-slate-800 text-sm" x-text="quantity"></span>
                             <button type="button" @click="if(quantity < maxQty) quantity++" class="w-8 h-8 text-slate-400 hover:text-[#C1121F] font-black transition-colors">+</button>
                         </div>
-                        <button type="button" @click.stop="if(typeof flyToCart === 'function') flyToCart($event); else alert('Đã thêm vào giỏ!');" class="flex-1 h-11 bg-white border border-[#C1121F] text-[#C1121F] hover:bg-red-50 font-black rounded-xl transition-all uppercase tracking-widest text-[11px] shadow-sm active:scale-95">
+                        <button type="button"
+                                @click.stop="rcAddToCart({ productId: {{ $product->id }}, variantId: typeof selectedVariantId !== 'undefined' ? selectedVariantId : null, quantity: quantity, event: $event })"
+                                class="flex-1 h-11 bg-white border border-[#C1121F] text-[#C1121F] hover:bg-red-50 font-black rounded-xl transition-all uppercase tracking-widest text-[11px] shadow-sm active:scale-95 cursor-pointer">
                             Thêm Vào Giỏ
                         </button>
                     </div>
 
-                    <button type="button" @click.stop="if(!$store.auth?.isLoggedIn) { alert('Vui lòng đăng nhập hoặc tạo tài khoản để mua sắm!'); window.location.href='/login'; } else { $store.cart.count += quantity; window.location.href='/checkout'; }"
+                    <button type="button"
+                            @click.stop="rcAddToCart({ productId: {{ $product->id }}, variantId: typeof selectedVariantId !== 'undefined' ? selectedVariantId : null, quantity: quantity, goTo: '/checkout', event: $event })"
                             class="w-full h-11 bg-gradient-to-r from-[#C1121F] to-[#9D0208] text-white font-black rounded-xl transition-all uppercase tracking-widest text-xs shadow-md shadow-red-500/20 hover:shadow-red-500/40 hover:scale-[1.01] active:scale-95 flex items-center justify-center gap-2 cursor-pointer">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"></path></svg>
                         Mua Ngay
@@ -218,7 +221,6 @@
             </div>
         </section>
 
-        <!-- SECTION: CÓ THỂ BẠN CŨNG THÍCH -->
         <section class="relative z-10 pt-0 border-t border-slate-100">
             <div class="flex items-center gap-3 mb-4">
                 <div class="w-1 h-6 bg-[#C1121F] rounded-full"></div>
@@ -261,7 +263,6 @@
             </div>
         </section>
 
-        <!-- MODAL BẢNG SỐ ĐO -->
         <div x-show="showSizeGuide" style="display: none;" class="fixed inset-0 z-[200] flex items-center justify-center p-4">
             <div x-show="showSizeGuide" x-transition.opacity.duration.300ms @click="showSizeGuide = false" class="absolute inset-0 bg-slate-900/60 backdrop-blur-sm cursor-pointer"></div>
 

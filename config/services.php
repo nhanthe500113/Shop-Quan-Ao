@@ -41,4 +41,13 @@ return [
         'redirect' => env('GOOGLE_REDIRECT_URI'),
     ],
 
+    'zalopay' => [
+        'app_id'       => env('ZALOPAY_APP_ID', '554'),
+        'key1'         => env('ZALOPAY_KEY1', '8NdU5pG5R2spGHGhyO99HN1OhD8IQJBn'),
+        'key2'         => env('ZALOPAY_KEY2', 'uUfsWgfLkRLzq6W2uNXTCxrfxs51auny'),
+        'create_url'   => env('ZALOPAY_CREATE_URL', 'https://sb-openapi.zalopay.vn/v2/create'),
+        'query_url'    => env('ZALOPAY_QUERY_URL', 'https://sb-openapi.zalopay.vn/v2/query'),
+        'callback_url' => env('ZALOPAY_CALLBACK_URL', rtrim(env('APP_URL', 'http://127.0.0.1:8000'), '/') . '/checkout/zalopay/webhook'),
+    ],
+
 ];
