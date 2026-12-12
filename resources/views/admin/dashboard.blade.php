@@ -7,9 +7,12 @@
         endDate: '{{ now()->endOfWeek()->format('Y-m-d') }}',
         chartInstance: null, 
 
+        // Tải file CSV doanh thu theo đúng khoảng thời gian đang chọn trên biểu đồ
         exportReport() {
             this.exporting = true;
-            setTimeout(() => { this.exporting = false; }, 1000);
+            const q = new URLSearchParams({ timeRange: this.timeRange, startDate: this.startDate, endDate: this.endDate });
+            window.location.href = '/admin/reports/revenue?' + q.toString();
+            setTimeout(() => { this.exporting = false; }, 1500);
         },
 
         handleDateChange() {
@@ -78,10 +81,9 @@
                                         beginAtZero: true,
                                         grid: { borderDash: [4, 4], color: '#f1f5f9' }, 
                                         ticks: { 
-                                            callback: v => v >= 1000 ? (v / 1000) + ' Tỷ' : v + 'M', 
+                                            callback: v => v >= 1000 ? (Math.round(v / 10) / 100) + ' Tỷ' : (Math.round(v * 100) / 100) + 'M', 
                                             font: { family: 'Nunito', size: 11, weight: 'bold' }, 
-                                            color: '#94a3b8',
-                                            stepSize: this.timeRange === 'year' ? 1000 : 10
+                                            color: '#94a3b8'
                                         } 
                                     }
                                 },
@@ -186,33 +188,28 @@
 
             <div class="flex-[2] bg-white rounded-[16px] shadow-sm border border-slate-100 flex flex-col overflow-hidden">
                 <div class="p-4 pb-2 border-b border-slate-50 flex justify-between items-center shrink-0">
-                    <h2 class="text-[15px] font-black text-slate-900">Đơn Chờ Xử Lý</h2>
+                    <h2 class="text-[15px] font-black text-slate-900">Đơn Chờ Xử Lý <span class="text-[#C1121F]">({{ $pendingCount }})</span></h2>
                     <a href="/admin/orders" class="text-[10px] font-bold text-[#C1121F] bg-red-50 px-2.5 py-1 rounded-full hover:bg-red-100">Xem Tất Cả</a>
                 </div>
                 
                 <div class="flex-1 overflow-y-auto hide-scroll p-2">
                     <div class="flex flex-col gap-1">
                         @forelse($pendingOrders as $order)
-                            <div class="flex items-center justify-between p-2 rounded-xl hover:bg-slate-50 border border-transparent transition-all cursor-pointer">
+                            <a href="/admin/orders?search={{ urlencode($order['code']) }}" class="flex items-center justify-between p-2 rounded-xl hover:bg-slate-50 border border-transparent transition-all">
                                 <div class="flex items-center gap-2.5">
                                     <div class="w-8 h-8 rounded-full bg-slate-100 text-slate-600 font-black text-[10px] flex items-center justify-center shrink-0">
-                                        {{-- Lấy chữ cái đầu của tên người nhận làm Avatar --}}
-                                        {{ mb_strtoupper(mb_substr($order->receiver_name ?? 'KH', 0, 2)) }}
+                                        {{ $order['initials'] }}
                                     </div>
                                     <div>
-                                        <div class="font-black text-[12px] text-slate-900">#DH-{{ $order->id }}</div>
-                                        <div class="text-[10px] font-bold text-slate-400">
-                                            {{ $order->created_at->diffForHumans() }}
-                                        </div>
+                                        <div class="font-black text-[12px] text-slate-900">{{ $order['code'] }}</div>
+                                        <div class="text-[10px] font-bold text-slate-400">{{ $order['time_ago'] }}</div>
                                     </div>
                                 </div>
                                 <div class="text-right">
-                                    <div class="font-black text-[12px] text-[#C1121F]">
-                                        {{ number_format($order->total_amount, 0, ',', '.') }}đ
-                                    </div>
+                                    <div class="font-black text-[12px] text-[#C1121F]">{{ $order['total'] }}</div>
                                     <span class="inline-block px-1.5 py-0.5 mt-0.5 rounded-full text-[9px] font-bold bg-[#FFB703] text-slate-900">Chờ duyệt</span>
                                 </div>
-                            </div>
+                            </a>
                         @empty
                             <div class="p-4 text-center text-xs text-slate-400 font-bold">Không có đơn hàng nào chờ xử lý.</div>
                         @endforelse

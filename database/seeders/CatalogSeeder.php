@@ -168,12 +168,12 @@ class CatalogSeeder extends Seeder
         // Các trường hợp đặc biệt để test giao diện:
         //  - RC-POLO-002 : HẾT HÀNG toàn bộ (active nhưng quantity = 0)
         //  - RC-JEAN-003 : status = inactive (không được hiện trên cửa hàng)
-        //  - RC-SHORT-001: tồn kho thấp (3 / biến thể)
+        //  - RC-SHORT-001: tồn kho thấp (1 / biến thể, tổng 8 -> báo "Sắp hết hàng")
         //  - RC-SHORT-002: gắn khuyến mãi ĐÃ HẾT HẠN (không được hiện giá giảm)
         //  - RC-JKT-001  : size XL có giá riêng (+30.000đ)
         //  - một vài biến thể hết hàng lẻ (xem $fixedStockByVariant)
         // Tồn kho: mặc định ngẫu nhiên-nhưng-cố-định 6..25 / biến thể; một số trường hợp đặc biệt để test.
-        $fixedStockBySku = ['RC-POLO-002' => 0, 'RC-JEAN-003' => 0, 'RC-SHORT-001' => 3];
+        $fixedStockBySku = ['RC-POLO-002' => 0, 'RC-JEAN-003' => 0, 'RC-SHORT-001' => 1];
         $fixedStockByVariant = ['RC-TEE-002|Be|XL' => 0, 'RC-TEE-002|Đen|S' => 0, 'RC-SHOE-001|Trắng|43' => 0];
 
         $byName = [];

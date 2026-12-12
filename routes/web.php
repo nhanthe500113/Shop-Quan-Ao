@@ -98,28 +98,6 @@ Route::get('/collections/{slug}', function ($slug) {
     return view('storefront.collections.show'); 
 });
 
-/*
-|--------------------------------------------------------------------------
-| 3. Giao diện Quản trị (Admin Panel)
-|--------------------------------------------------------------------------
-*/
-Route::prefix('admin')->group(function () {
-    Route::get('/', [DashboardController::class, 'index'])->name('admin.dashboard');
-    Route::get('/products', [AdminProductController::class, 'index']);
-    Route::post('/products', [AdminProductController::class, 'store']);
-    Route::post('/products/import', [ExcelImportController::class, 'import']);
-    Route::get('/products/import/sample', [ExcelImportController::class, 'downloadSample']);
-    Route::post('/products/{id}', [AdminProductController::class, 'update']);
-    Route::delete('/products/{id}', [AdminProductController::class, 'destroy']);
-    Route::get('/categories', [AdminCategoryController::class, 'index']);
-    Route::post('/categories', [AdminCategoryController::class, 'store']);
-    Route::put('/categories/{id}', [AdminCategoryController::class, 'update']);
-    Route::delete('/categories/{id}', [AdminCategoryController::class, 'destroy']);
-    Route::view('/orders', 'admin.orders');
-    Route::view('/promotions', 'admin.promotions');
-    Route::view('/customers', 'admin.customers');
-    
-});
 
 // 1. Trang chủ: Kéo toàn bộ sản phẩm từ DB ra để trưng bày ở cửa hàng
 Route::get('/fastbuy', function (Request $request) {
@@ -160,3 +138,5 @@ Route::get('/fastbuy', function (Request $request) {
         compact('products')
     );
 });
+
+require __DIR__ . '/admin.php';

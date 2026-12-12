@@ -28,9 +28,10 @@
                     <table class="w-full text-left border-collapse table-fixed min-w-[400px]">
                         <thead class="sticky top-0 bg-white/95 backdrop-blur-sm border-b border-slate-100 z-10 shadow-sm">
                             <tr class="text-[11px] font-black text-slate-400 uppercase tracking-wider">
-                                <th class="px-5 py-3.5 w-[15%]">ID</th>
-                                <th class="px-5 py-3.5 w-[45%]">Tên Danh Mục</th>
-                                <th class="px-5 py-3.5 w-[20%] text-center">Trạng Thái</th>
+                                <th class="px-5 py-3.5 w-[10%]">ID</th>
+                                <th class="px-5 py-3.5 w-[34%]">Tên Danh Mục</th>
+                                <th class="px-5 py-3.5 w-[14%] text-center">Sản Phẩm</th>
+                                <th class="px-5 py-3.5 w-[22%] text-center">Trạng Thái</th>
                                 <th class="px-5 py-3.5 w-[20%] text-right">Thao Tác</th>
                             </tr>
                         </thead>
@@ -38,7 +39,11 @@
                             <template x-for="cat in filteredCategories()" :key="cat.id">
                                 <tr class="hover:bg-slate-50/60 transition-colors group">
                                     <td class="px-5 py-4 font-bold text-slate-400" x-text="'#' + cat.id"></td>
-                                    <td class="px-5 py-4 font-black text-slate-900" x-text="cat.name"></td>
+                                    <td class="px-5 py-4 font-black text-slate-900">
+                                        <div x-text="cat.name"></div>
+                                        <div class="text-[10px] font-bold text-slate-400 mt-0.5 truncate" x-show="cat.description" x-text="cat.description"></div>
+                                    </td>
+                                    <td class="px-5 py-4 text-center font-black text-slate-700" x-text="(cat.products_count ?? 0) + ' sp'"></td>
                                     <td class="px-5 py-4 text-center">
                                         <span class="inline-block text-[10px] font-black uppercase tracking-wide px-2.5 py-1 rounded-full" 
                                               :class="cat.status === 'active' ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-100 text-slate-500'" 
@@ -51,7 +56,7 @@
                                 </tr>
                             </template>
                             <tr x-show="filteredCategories().length === 0" style="display: none;">
-                                <td colspan="4" class="px-4 py-12 text-center text-[13px] font-bold text-slate-400">Không tìm thấy danh mục nào.</td>
+                                <td colspan="5" class="px-4 py-12 text-center text-[13px] font-bold text-slate-400">Không tìm thấy danh mục nào.</td>
                             </tr>
                         </tbody>
                     </table>
@@ -73,6 +78,10 @@
                         <input type="text" x-model="editingItem.name" placeholder="Ví dụ: Áo Sơ Mi Nam..." class="w-full bg-slate-50 border border-slate-200 text-[13px] font-bold text-slate-800 rounded-xl px-4 py-2.5 outline-none focus:border-[#C1121F]/40 focus:bg-white transition-all">
                     </div>
 
+                    <div>
+                        <label class="text-[12px] font-black text-slate-800 mb-1.5 block">Mô tả ngắn <span class="text-slate-400 font-bold">(hiển thị SEO)</span></label>
+                        <textarea x-model="editingItem.description" rows="3" maxlength="1000" placeholder="Mô tả ngắn về danh mục..." class="w-full bg-slate-50 border border-slate-200 text-[13px] font-bold text-slate-800 rounded-xl px-4 py-2.5 outline-none focus:border-[#C1121F]/40 focus:bg-white transition-colors resize-none"></textarea>
+                    </div>
                     <div>
                         <label class="text-[12px] font-black text-slate-800 mb-1.5 block">Trạng thái</label>
                         <select x-model="editingItem.status" class="w-full bg-slate-50 border border-slate-200 text-[13px] font-bold text-slate-800 rounded-xl px-4 py-2.5 outline-none focus:border-[#C1121F]/40 focus:bg-white transition-all cursor-pointer">
@@ -104,7 +113,7 @@
                 isEdit: false,
                 searchQuery: '',
                 
-                editingItem: { id: null, name: '', status: 'active' },
+                editingItem: { id: null, name: '', status: 'active', description: '' },
                 
                 categories: [],
 
@@ -120,7 +129,7 @@
 
                 openCreate() {
                     this.isEdit = false;
-                    this.editingItem = { id: null, name: '', status: 'active' };
+                    this.editingItem = { id: null, name: '', status: 'active', description: '' };
                     this.isFormOpen = true;
                 },
 

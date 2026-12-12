@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\GeneratesSlug;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 class Product extends Model
 {
@@ -52,6 +53,11 @@ class Product extends Model
         return $this->hasMany(ProductImage::class, 'product_id')->orderBy('sort_order');
     }
 
+    public function orderItems()
+    {
+        return $this->hasMany(OrderItem::class, 'product_id');
+    }
+
     public function collections()
     {
         return $this->belongsToMany(Collection::class, 'collection_products', 'product_id', 'collection_id');
@@ -66,5 +72,50 @@ class Product extends Model
         if ($this->variants()->exists()) {
             $this->forceFill(['quantity' => (int) $this->variants()->sum('quantity')])->save();
         }
+    }
+
+    /**
+     * Đường dẫn ảnh dùng cho <img>. Hỗ trợ: tên file (nằm trong public/images/products/),
+     * đường dẫn bắt đầu bằng "/" (ảnh upload kiểu cũ /uploads/...) và URL đầy đủ.
+     */
+    public function getImageUrlAttribute(): string
+    {
+        $img = (string) $this->image;
+
+        if ($img === '') {
+            return asset('images/default-product.png');
+        }
+        if (Str::startsWith($img, ['http://', 'https://'])) {
+            return $img;
+        }
+        if (Str::startsWith($img, '/')) {
+            return asset(ltrim($img, '/'));
+        }
+
+        return asset('images/products/' . $img);
+    }
+
+    /** Khuyến mãi giảm % đang chạy của sản phẩm (null nếu không có / hết hạn / đang tắt). */
+    public function currentPromotion(): ?Promotion
+    {
+        $promo = $this->promotion;
+
+        return $promo && $promo->isRunning() ? $promo : null;
+    }
+
+    /**
+     * Giá bán thực tế sau khuyến mãi %. $basePrice = giá gốc cần tính (giá biến thể nếu có),
+     * bỏ trống thì dùng giá sản phẩm. Dùng chung cho giỏ hàng/thanh toán để giá luôn khớp.
+     */
+    public function salePrice(?float $basePrice = null): float
+    {
+        $base = $basePrice ?? (float) $this->price;
+        $promo = $this->currentPromotion();
+
+        if (!$promo) {
+            return $base;
+        }
+
+        return (float) round($base * (100 - $promo->discount_percent) / 100);
     }
 }

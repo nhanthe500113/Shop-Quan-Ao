@@ -79,4 +79,26 @@ class Coupon extends Model
 
         return [true, (float) $discount, 'Áp dụng mã giảm giá thành công.'];
     }
+
+    /** running | upcoming | expired | exhausted | paused  (dùng để hiển thị ở trang quản trị) */
+    public function getStateAttribute(): string
+    {
+        if ($this->status !== 'active') {
+            return 'paused';
+        }
+
+        $now = now();
+
+        if ($this->start_date && $now->lt($this->start_date)) {
+            return 'upcoming';
+        }
+        if ($this->end_date && $now->gt($this->end_date)) {
+            return 'expired';
+        }
+        if ($this->usage_limit !== null && $this->used_count >= $this->usage_limit) {
+            return 'exhausted';
+        }
+
+        return 'running';
+    }
 }

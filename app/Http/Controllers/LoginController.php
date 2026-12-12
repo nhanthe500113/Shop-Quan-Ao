@@ -86,8 +86,10 @@ class LoginController extends Controller
             // Đăng nhập thành công, làm mới lại mã Token Session phòng chống tấn công định danh
             $request->session()->regenerate();
 
-            // Chuyển hướng người dùng về trang chủ (hoặc trang họ đang định vào trước đó)
-            return redirect()->intended('/')->with('success', 'Chào mừng bạn quay trở lại!');
+            // Admin -> vào thẳng khu vực quản trị; khách hàng -> trang chủ (hoặc trang họ đang định vào trước đó)
+            $home = Auth::user()->role === 'admin' ? '/admin' : '/';
+
+            return redirect()->intended($home)->with('success', 'Chào mừng bạn quay trở lại!');
         }
 
         // 3. Nếu đăng nhập thất bại, quay trở lại trang cũ kèm dữ liệu email cũ và thông báo lỗi
@@ -180,7 +182,7 @@ class LoginController extends Controller
                 Auth::login($user, true);
             }
 
-            return redirect()->intended('/')->with('success', 'Đăng nhập bằng Google thành công!');
+            return redirect()->intended($user->role === 'admin' ? '/admin' : '/')->with('success', 'Đăng nhập bằng Google thành công!');
         } catch (\Exception $e) {
             // Xử lý lỗi nếu có (ví dụ người dùng hủy bỏ việc cấp quyền)
             report($e);

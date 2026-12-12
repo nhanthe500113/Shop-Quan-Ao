@@ -304,7 +304,7 @@ class ProductController extends Controller
 
         $isWishlisted = in_array($product->id, $wishlistedIds, true);
         $savedBodyProfile = session('user_body_profile', ['height' => '', 'weight' => '']);
-
+        
         return view('storefront.products.show', compact(
             'product',
             'variants',
@@ -313,7 +313,7 @@ class ProductController extends Controller
             'relatedProducts',
             'wishlistedIds',
             'isWishlisted',
-            'savedBodyProfile'
         ));
     }
+
 }

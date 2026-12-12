@@ -33,4 +33,29 @@ class Promotion extends Model
     {
         return $this->hasMany(Product::class);
     }
+
+    /** Đang áp dụng: bật + trong khoảng ngày (bỏ trống ngày = không giới hạn phía đó). */
+    public function isRunning(): bool
+    {
+        return $this->state === 'running';
+    }
+
+    /** running | upcoming | expired | paused */
+    public function getStateAttribute(): string
+    {
+        if ($this->status !== 'active') {
+            return 'paused';
+        }
+
+        $today = now()->toDateString();
+
+        if ($this->start_date && $this->start_date->toDateString() > $today) {
+            return 'upcoming';
+        }
+        if ($this->end_date && $this->end_date->toDateString() < $today) {
+            return 'expired';
+        }
+
+        return 'running';
+    }
 }

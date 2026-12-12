@@ -15,6 +15,31 @@
     </style>
 </head>
 <body class="bg-[#F8F9FA] text-slate-800 antialiased h-screen w-screen overflow-hidden flex" x-data="{ sidebarOpen: true }">
+    @php $pendingBadge = \App\Models\Order::where('status', 'pending')->count(); @endphp
+
+    {{-- Thông báo (flash) dùng chung cho mọi trang admin --}}
+    @if (session('success') || session('error') || ($errors ?? null)?->any())
+        <div x-data="{ show: true }" x-init="setTimeout(() => show = false, 7000)" x-show="show" x-transition.opacity
+             class="fixed top-4 right-4 z-[100] max-w-md">
+            @if (session('success'))
+                <div class="flex items-start gap-2.5 bg-emerald-50 border border-emerald-200 text-emerald-800 text-[12px] font-bold px-4 py-3 rounded-2xl shadow-lg">
+                    <span class="flex-1">{{ session('success') }}</span>
+                    <button type="button" @click="show = false" class="text-emerald-500 hover:text-emerald-800">✕</button>
+                </div>
+            @endif
+            @if (session('error'))
+                <div class="flex items-start gap-2.5 bg-red-50 border border-red-200 text-[#9D0208] text-[12px] font-bold px-4 py-3 rounded-2xl shadow-lg {{ session('success') ? 'mt-2' : '' }}">
+                    <span class="flex-1">{{ session('error') }}</span>
+                    <button type="button" @click="show = false" class="text-red-400 hover:text-[#9D0208]">✕</button>
+                </div>
+            @endif
+            @if (($errors ?? null)?->any())
+                <div class="bg-red-50 border border-red-200 text-[#9D0208] text-[12px] font-bold px-4 py-3 rounded-2xl shadow-lg mt-2">
+                    @foreach ($errors->all() as $error)<div>{{ $error }}</div>@endforeach
+                </div>
+            @endif
+        </div>
+    @endif
 
     <!-- SIDEBAR: Thu hẹp độ rộng từ 280px xuống 220px -->
     <aside class="bg-white shrink-0 flex flex-col transition-all duration-300 z-20 h-full shadow-[2px_0_12px_rgba(0,0,0,0.02)] border-r border-slate-100" :class="sidebarOpen ? 'w-[220px]' : 'w-[70px]'">
@@ -49,7 +74,7 @@
                     <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"></path></svg>
                     <span x-show="sidebarOpen" class="text-[13px] whitespace-nowrap">Đơn Hàng</span>
                 </div>
-                <span x-show="sidebarOpen" class="bg-[#FFB703] text-slate-900 text-[10px] font-black px-1.5 py-0.5 rounded-full">12</span>
+                @if ($pendingBadge > 0)<span x-show="sidebarOpen" class="bg-[#FFB703] text-slate-900 text-[10px] font-black px-1.5 py-0.5 rounded-full">{{ $pendingBadge > 99 ? '99+' : $pendingBadge }}</span>@endif
             </a>
 
             <a href="/admin/customers" class="flex items-center gap-3 px-3 py-2.5 transition-all duration-200 {{ request()->is('admin/customers*') ? 'bg-[#C1121F]/10 text-[#C1121F] font-bold rounded-xl' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold rounded-xl' }}">
@@ -59,11 +84,18 @@
             
             <a href="/admin/promotions" class="flex items-center gap-3 px-3 py-2.5 transition-all duration-200 {{ request()->is('admin/promotions*') ? 'bg-[#C1121F]/10 text-[#C1121F] font-bold rounded-xl' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold rounded-xl' }}">
                 <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
-                <span x-show="sidebarOpen" class="text-[13px] whitespace-nowrap">Flash Sale</span>
+                <span x-show="sidebarOpen" class="text-[13px] whitespace-nowrap">Khuyến Mãi</span>
             </a>
         </nav>
         
-        <div class="p-3 mt-auto border-t border-slate-50">
+        <div class="p-3 mt-auto border-t border-slate-50 flex flex-col gap-2">
+            <form action="/logout" method="POST">
+                @csrf
+                <button type="submit" class="flex items-center justify-center gap-2 w-full bg-slate-100 text-slate-600 font-bold text-[12px] py-2.5 rounded-xl hover:bg-red-50 hover:text-[#C1121F] transition-colors">
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path></svg>
+                    <span x-show="sidebarOpen">Đăng xuất</span>
+                </button>
+            </form>
             <a href="/" class="flex items-center justify-center gap-2 w-full bg-slate-900 text-white font-bold text-[12px] py-2.5 rounded-xl hover:bg-black transition-colors">
                 <svg x-show="sidebarOpen" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
                 <span x-show="sidebarOpen">Về Cửa Hàng</span>

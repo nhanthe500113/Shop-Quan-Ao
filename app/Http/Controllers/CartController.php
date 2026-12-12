@@ -59,7 +59,7 @@ class CartController extends Controller
         }
 
         $qty = min($qty, $maxStock);
-        $unitPrice = $variant && !is_null($variant->price) ? (float) $variant->price : (float) $product->price;
+        $unitPrice = $product->salePrice($variant && !is_null($variant->price) ? (float) $variant->price : null); // đã áp khuyến mãi % đang chạy
 
         if (Auth::check() && Schema::hasTable('carts') && Schema::hasTable('cart_items')) {
             $totalCount = $this->addToDbCart((int) Auth::id(), $product, $variant, $qty, $maxStock);
@@ -235,10 +235,14 @@ class CartController extends Controller
                 )
                 ->get();
 
-            return $rows->map(function ($r) {
+            // Khuyến mãi % theo sản phẩm (chương trình đang chạy) -> giá giỏ hàng/thanh toán luôn khớp trang quản trị
+            $products = Product::with('promotion')->whereIn('id', $rows->pluck('product_id')->unique())->get()->keyBy('id');
+
+            return $rows->map(function ($r) use ($products) {
                 $hasVariant = $r->variant_id !== null && $r->variant_color !== null;
 
-                $price = $hasVariant && !is_null($r->variant_price) ? (float) $r->variant_price : (float) $r->price;
+                $basePrice = $hasVariant && !is_null($r->variant_price) ? (float) $r->variant_price : (float) $r->price;
+                $price = $products->has($r->product_id) ? $products[$r->product_id]->salePrice($basePrice) : $basePrice;
                 $maxStock = $hasVariant ? (int) $r->variant_stock : (int) $r->product_stock;
 
                 return [

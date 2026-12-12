@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\AdminProductController;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\OrderController;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\User;
@@ -14,134 +16,172 @@ class DashboardController extends Controller
 {
     public function index()
     {
-        // 1. Tính doanh thu thuần (Đơn hàng đã hoàn thành)
-        $totalRevenue = Order::where('status', 'completed')->sum('total_amount');
+        // 1. Doanh thu thuần (đơn đã hoàn thành) + % so với tháng trước
+        $totalRevenue = (float) Order::where('status', 'completed')->sum('total_amount');
 
-        // Tính % tăng trưởng so với tháng trước
-        $currentMonthRevenue = Order::where('status', 'completed')
-            ->whereMonth('order_date', Carbon::now()->month)
-            ->whereYear('order_date', Carbon::now()->year)
+        $now = Carbon::now();
+        $currentMonthRevenue = (float) Order::where('status', 'completed')
+            ->whereBetween('order_date', [$now->copy()->startOfMonth(), $now->copy()->endOfMonth()])
             ->sum('total_amount');
 
-        $lastMonthRevenue = Order::where('status', 'completed')
-            ->whereMonth('order_date', Carbon::now()->subMonth()->month)
-            ->whereYear('order_date', Carbon::now()->subMonth()->year)
+        $lastMonth = $now->copy()->subMonthNoOverflow();
+        $lastMonthRevenue = (float) Order::where('status', 'completed')
+            ->whereBetween('order_date', [$lastMonth->copy()->startOfMonth(), $lastMonth->copy()->endOfMonth()])
             ->sum('total_amount');
 
-        $revenueGrowth = 0;
-        if ($lastMonthRevenue > 0) {
-            $revenueGrowth = (($currentMonthRevenue - $lastMonthRevenue) / $lastMonthRevenue) * 100;
-        }
+        $revenueGrowth = $lastMonthRevenue > 0 ? (($currentMonthRevenue - $lastMonthRevenue) / $lastMonthRevenue) * 100 : 0;
 
-        // 2. Tính số đơn hàng mới trong tuần này
-        $newOrdersCount = Order::whereBetween('order_date', [Carbon::now()->startOfWeek(), Carbon::now()->endOfWeek()])->count();
-        
-        $lastWeekOrdersCount = Order::whereBetween('order_date', [Carbon::now()->subWeek()->startOfWeek(), Carbon::now()->subWeek()->endOfWeek()])->count();
-        $ordersGrowth = 0;
-        if ($lastWeekOrdersCount > 0) {
-            $ordersGrowth = (($newOrdersCount - $lastWeekOrdersCount) / $lastWeekOrdersCount) * 100;
-        }
+        // 2. Đơn hàng mới trong tuần (không tính đơn huỷ) + % so với tuần trước
+        $newOrdersCount = Order::where('status', '<>', 'cancelled')
+            ->whereBetween('order_date', [$now->copy()->startOfWeek(), $now->copy()->endOfWeek()])->count();
+        $lastWeek = $now->copy()->subWeek();
+        $lastWeekOrdersCount = Order::where('status', '<>', 'cancelled')
+            ->whereBetween('order_date', [$lastWeek->copy()->startOfWeek(), $lastWeek->copy()->endOfWeek()])->count();
+        $ordersGrowth = $lastWeekOrdersCount > 0 ? (($newOrdersCount - $lastWeekOrdersCount) / $lastWeekOrdersCount) * 100 : 0;
 
-        // 3. Tổng số khách hàng đăng ký
+        // 3. Khách hàng đã đăng ký
         $totalCustomers = User::where('role', 'customer')->count();
 
-        // 4. Cảnh báo kho (Sản phẩm có số lượng thấp, ví dụ dưới 10)
-        $lowStockCount = Product::where('quantity', '<=', 10)->count();
+        // 4. Cảnh báo kho: sản phẩm ĐANG BÁN mà sắp hết hoặc đã hết hàng
+        $lowStockCount = Product::where('status', 'active')->where('quantity', '<=', AdminProductController::LOW_STOCK)->count();
 
-        // 5. Danh sách đơn hàng chờ xử lý (Mới nhất lên đầu)
+        // 5. Đơn chờ xác nhận (mới nhất trước)
         $pendingOrders = Order::where('status', 'pending')
-            ->orderBy('created_at', 'desc')
-            ->take(6)
-            ->get();
+            ->orderByDesc('order_date')->orderByDesc('id')->take(6)->get()
+            ->map(fn (Order $o) => [
+                'id' => $o->id,
+                'code' => '#DH-' . $o->id,
+                'initials' => mb_strtoupper(mb_substr($o->receiver_name ?: 'KH', 0, 2)),
+                'time_ago' => Carbon::parse($o->order_date ?? $o->created_at)->locale('vi')->diffForHumans(),
+                'total' => number_format((float) $o->total_amount, 0, ',', '.') . 'đ',
+            ])->all();
+
+        $pendingCount = Order::where('status', 'pending')->count();
 
         return view('admin.dashboard', compact(
-            'totalRevenue', 'revenueGrowth', 
-            'newOrdersCount', 'ordersGrowth', 
-            'totalCustomers', 'lowStockCount', 
-            'pendingOrders'
+            'totalRevenue', 'revenueGrowth',
+            'newOrdersCount', 'ordersGrowth',
+            'totalCustomers', 'lowStockCount',
+            'pendingOrders', 'pendingCount'
         ));
     }
 
+    /** Dữ liệu biểu đồ doanh thu (đơn vị: triệu đồng). */
     public function getChartData(Request $request)
     {
         $range = $request->input('timeRange', 'week');
-        $startDateStr = $request->input('startDate');
-        $endDateStr = $request->input('endDate');
+        [$start, $end] = $this->resolveRange($range, $request->input('startDate'), $request->input('endDate'));
 
         $labels = [];
         $data = [];
+        $query = Order::where('status', 'completed')->whereBetween('order_date', [$start, $end]);
+        $toMillion = fn ($v) => round((float) $v / 1000000, 3);
 
-        // Khởi tạo query lấy doanh thu theo nhóm ngày từ các đơn hàng hoàn thành
-        $query = Order::where('status', 'completed');
+        if ($range === 'month') {
+            $raw = (clone $query)->select(DB::raw('FLOOR((DAY(order_date) - 1) / 7) + 1 AS bucket'), DB::raw('SUM(total_amount) AS total'))
+                ->groupBy('bucket')->pluck('total', 'bucket')->toArray();
 
-        if ($range === 'week') {
-            $start = Carbon::now()->startOfWeek();
-            $end = Carbon::now()->endOfWeek();
-
-            $rawDatas = $query->whereBetween('order_date', [$start, $end])
-                ->select(DB::raw('DAYOFWEEK(order_date) as day'), DB::raw('SUM(total_amount) as total'))
-                ->groupBy('day')
-                ->pluck('total', 'day')->toArray();
-
-            // Mapping theo Thứ trong tuần của Việt Nam (2->7, Chủ Nhật)
-            // DAYOFWEEK: 1 = Sunday, 2 = Monday, ..., 7 = Saturday
-            $daysMap = [2 => 'T2', 3 => 'T3', 4 => 'T4', 5 => 'T5', 6 => 'T6', 7 => 'T7', 1 => 'CN'];
-            foreach ($daysMap as $key => $label) {
-                $labels[] = $label;
-                // Chia 1,000,000 vì Client format nhân lại với 1M
-                $data[] = isset($rawDatas[$key]) ? (float)$rawDatas[$key] / 1000000 : 0;
+            $weeks = (int) ceil($start->daysInMonth / 7); // tháng 29-31 ngày có 5 tuần
+            for ($w = 1; $w <= $weeks; $w++) {
+                $labels[] = 'Tuần ' . $w;
+                $data[] = $toMillion($raw[$w] ?? 0);
             }
-
-        } elseif ($range === 'month') {
-            $start = Carbon::now()->startOfMonth();
-            $end = Carbon::now()->endOfMonth();
-
-            $rawDatas = $query->whereBetween('order_date', [$start, $end])
-                ->select(DB::raw('FLOOR((DAY(order_date) - 1) / 7) + 1 as week'), DB::raw('SUM(total_amount) as total'))
-                ->groupBy('week')
-                ->pluck('total', 'week')->toArray();
-
-            for ($w = 1; $w <= 4; $w++) {
-                $labels[] = "Tuần " . $w;
-                $data[] = isset($rawDatas[$w]) ? (float)$rawDatas[$w] / 1000000 : 0;
-            }
-
         } elseif ($range === 'year') {
-            $start = Carbon::now()->startOfYear();
-            $end = Carbon::now()->endOfYear();
-
-            $rawDatas = $query->whereBetween('order_date', [$start, $end])
-                ->select(DB::raw('MONTH(order_date) as month'), DB::raw('SUM(total_amount) as total'))
-                ->groupBy('month')
-                ->pluck('total', 'month')->toArray();
+            $raw = (clone $query)->select(DB::raw('MONTH(order_date) AS bucket'), DB::raw('SUM(total_amount) AS total'))
+                ->groupBy('bucket')->pluck('total', 'bucket')->toArray();
 
             for ($m = 1; $m <= 12; $m++) {
-                $labels[] = "Th" . $m;
-                $data[] = isset($rawDatas[$m]) ? (float)$rawDatas[$m] / 1000000 : 0;
+                $labels[] = 'Th' . $m;
+                $data[] = $toMillion($raw[$m] ?? 0);
             }
+        } elseif ($range === 'custom') {
+            $raw = (clone $query)->select(DB::raw('DATE(order_date) AS bucket'), DB::raw('SUM(total_amount) AS total'))
+                ->groupBy('bucket')->pluck('total', 'bucket')->toArray();
 
-        } elseif ($range === 'custom' && $startDateStr && $endDateStr) {
-            $start = Carbon::parse($startDateStr)->startOfDay();
-            $end = Carbon::parse($endDateStr)->endOfDay();
+            for ($d = $start->copy(); $d <= $end; $d->addDay()) {
+                $labels[] = $d->format('d/m');
+                $data[] = $toMillion($raw[$d->toDateString()] ?? 0);
+            }
+        } else { // week
+            $raw = (clone $query)->select(DB::raw('DAYOFWEEK(order_date) AS bucket'), DB::raw('SUM(total_amount) AS total'))
+                ->groupBy('bucket')->pluck('total', 'bucket')->toArray();
 
-            $rawDatas = $query->whereBetween('order_date', [$start, $end])
-                ->select(DB::raw('DATE_FORMAT(order_date, "%d/%m") as date'), DB::raw('SUM(total_amount) as total'))
-                ->groupBy('date')
-                ->pluck('total', 'date')->toArray();
-
-            // Tạo danh sách tất cả các ngày trong khoảng để tránh bị thiếu ngày không có doanh thu
-            $current = $start->copy();
-            while ($current <= $end) {
-                $formattedDate = $current->format('d/m');
-                $labels[] = $formattedDate;
-                $data[] = isset($rawDatas[$formattedDate]) ? (float)$rawDatas[$formattedDate] / 1000000 : 0;
-                $current->addDay();
+            // DAYOFWEEK: 1 = Chủ nhật, 2 = Thứ hai ... 7 = Thứ bảy
+            foreach ([2 => 'T2', 3 => 'T3', 4 => 'T4', 5 => 'T5', 6 => 'T6', 7 => 'T7', 1 => 'CN'] as $key => $label) {
+                $labels[] = $label;
+                $data[] = $toMillion($raw[$key] ?? 0);
             }
         }
 
-        return response()->json([
-            'labels' => $labels,
-            'data' => $data
-        ]);
+        return response()->json(['labels' => $labels, 'data' => $data]);
+    }
+
+    /** Xuất báo cáo doanh thu (CSV mở được bằng Excel) theo đúng khoảng thời gian đang chọn trên biểu đồ. */
+    public function exportReport(Request $request)
+    {
+        $range = $request->input('timeRange', 'week');
+        [$start, $end] = $this->resolveRange($range, $request->input('startDate'), $request->input('endDate'));
+
+        $orders = Order::with('payment')
+            ->where('status', 'completed')
+            ->whereBetween('order_date', [$start, $end])
+            ->orderBy('order_date')->get();
+
+        $esc = fn ($v) => '"' . str_replace('"', '""', (string) $v) . '"';
+        $lines = ["\xEF\xBB\xBF" . 'BÁO CÁO DOANH THU ' . $start->format('d/m/Y') . ' - ' . $end->format('d/m/Y')];
+        $lines[] = implode(',', array_map($esc, ['Mã đơn', 'Ngày', 'Khách hàng', 'SĐT', 'Thanh toán', 'Tạm tính', 'Phí ship', 'Giảm giá', 'Mã giảm giá', 'Thành tiền']));
+
+        foreach ($orders as $o) {
+            $lines[] = implode(',', array_map($esc, [
+                '#DH-' . $o->id,
+                Carbon::parse($o->order_date)->format('d/m/Y H:i'),
+                $o->receiver_name,
+                $o->receiver_phone,
+                $o->payment?->method_label ?? '',
+                (int) $o->subtotal,
+                (int) $o->shipping_fee,
+                (int) $o->discount_amount,
+                $o->coupon_code ?? '',
+                (int) $o->total_amount,
+            ]));
+        }
+        $lines[] = implode(',', array_map($esc, ['TỔNG', $orders->count() . ' đơn', '', '', '', '', '', '', '', (int) $orders->sum('total_amount')]));
+
+        return response(implode("\r\n", $lines) . "\r\n", 200)
+            ->header('Content-Type', 'text/csv; charset=utf-8')
+            ->header('Content-Disposition', 'attachment; filename="bao-cao-doanh-thu-' . $start->format('Ymd') . '-' . $end->format('Ymd') . '.csv"');
+    }
+
+    /** Quy đổi lựa chọn thời gian thành [bắt đầu, kết thúc]. Khoảng tuỳ chọn tối đa 366 ngày. */
+    private function resolveRange(string $range, ?string $startStr, ?string $endStr): array
+    {
+        $now = Carbon::now();
+
+        return match ($range) {
+            'month' => [$now->copy()->startOfMonth(), $now->copy()->endOfMonth()],
+            'year' => [$now->copy()->startOfYear(), $now->copy()->endOfYear()],
+            'custom' => $this->customRange($startStr, $endStr),
+            default => [$now->copy()->startOfWeek(), $now->copy()->endOfWeek()],
+        };
+    }
+
+    private function customRange(?string $startStr, ?string $endStr): array
+    {
+        try {
+            $start = Carbon::parse($startStr ?: 'today')->startOfDay();
+            $end = Carbon::parse($endStr ?: 'today')->endOfDay();
+        } catch (\Throwable) {
+            $start = Carbon::now()->startOfWeek();
+            $end = Carbon::now()->endOfWeek();
+        }
+
+        if ($end->lt($start)) {
+            [$start, $end] = [$end->copy()->startOfDay(), $start->copy()->endOfDay()];
+        }
+        if ($start->diffInDays($end) > 366) {
+            $end = $start->copy()->addDays(366)->endOfDay();
+        }
+
+        return [$start, $end];
     }
 }
