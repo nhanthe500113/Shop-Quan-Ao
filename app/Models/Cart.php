@@ -1,10 +1,10 @@
 <?php
 
-namespace App\\Models;
+namespace App\Models;
 
-use Illuminate\\Database\\Eloquent\\Model;
-use Illuminate\\Database\\Eloquent\\Relations\\BelongsTo;
-use Illuminate\\Database\\Eloquent\\Relations\\HasMany;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Cart extends Model
 {
@@ -14,17 +14,11 @@ class Cart extends Model
         'user_id',
     ];
 
-    /**
-     * Giỏ hàng thuộc về một người dùng.
-     */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
     }
 
-    /**
-     * Một giỏ hàng có nhiều sản phẩm.
-     */
     public function cartItems(): HasMany
     {
         return $this->hasMany(CartItem::class, 'cart_id');

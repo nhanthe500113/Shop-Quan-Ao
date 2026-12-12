@@ -31,13 +31,26 @@ class CartController extends Controller
         ]);
 
         $product = Product::findOrFail($data['product_id']);
+        if ($product->status !== 'active') {
+            return response()->json(['message' => 'Sản phẩm này hiện không còn được bán.'], 422);
+        }
+
         $qty = (int) ($data['quantity'] ?? 1);
         $variant = null;
 
-        if (!empty($data['variant_id']) && Schema::hasTable('product_variants')) {
-            $variant = ProductVariant::where('id', $data['variant_id'])
-                ->where('product_id', $product->id)
-                ->first();
+        if (Schema::hasTable('product_variants')) {
+            if (!empty($data['variant_id'])) {
+                $variant = ProductVariant::where('id', $data['variant_id'])
+                    ->where('product_id', $product->id)
+                    ->first();
+
+                if (!$variant) {
+                    return response()->json(['message' => 'Màu/size đã chọn không hợp lệ.'], 422);
+                }
+            } elseif ($product->variants()->exists()) {
+                // Không truyền biến thể (vd. nút "thêm nhanh"): tự chọn biến thể đầu tiên còn hàng
+                $variant = $product->variants()->where('quantity', '>', 0)->orderBy('id')->first();
+            }
         }
 
         $maxStock = $variant ? (int) $variant->quantity : (int) $product->quantity;
@@ -49,36 +62,7 @@ class CartController extends Controller
         $unitPrice = $variant && !is_null($variant->price) ? (float) $variant->price : (float) $product->price;
 
         if (Auth::check() && Schema::hasTable('carts') && Schema::hasTable('cart_items')) {
-            $cart = DB::table('carts')->where('user_id', Auth::id())->first();
-            if (!$cart) {
-                $cartId = DB::table('carts')->insertGetId([
-                    'user_id' => Auth::id(),
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ]);
-            } else {
-                $cartId = $cart->id;
-            }
-
-            $existing = DB::table('cart_items')
-                ->where('cart_id', $cartId)
-                ->where('product_id', $product->id)
-                ->first();
-
-            if ($existing) {
-                $newQty = min($maxStock, (int) $existing->quantity + $qty);
-                DB::table('cart_items')
-                    ->where('id', $existing->id)
-                    ->update(['quantity' => $newQty]);
-            } else {
-                DB::table('cart_items')->insert([
-                    'cart_id' => $cartId,
-                    'product_id' => $product->id,
-                    'quantity' => $qty,
-                ]);
-            }
-
-            $totalCount = (int) DB::table('cart_items')->where('cart_id', $cartId)->sum('quantity');
+            $totalCount = $this->addToDbCart((int) Auth::id(), $product, $variant, $qty, $maxStock);
         } else {
             $sessionCart = session()->get('guest_cart', []);
             $key = 'p_' . $product->id . '_v_' . ($variant->id ?? 0);
@@ -103,6 +87,49 @@ class CartController extends Controller
             'message' => 'Đã thêm sản phẩm vào giỏ hàng.',
             'cart_count' => $totalCount,
         ]);
+    }
+
+    /**
+     * Thêm vào giỏ hàng trong DB. Mỗi (sản phẩm + biến thể màu/size) là một dòng riêng.
+     * Trả về tổng số lượng trong giỏ.
+     */
+    private function addToDbCart(int $userId, Product $product, ?ProductVariant $variant, int $qty, int $maxStock): int
+    {
+        $cartId = DB::table('carts')->where('user_id', $userId)->value('id')
+            ?? DB::table('carts')->insertGetId([
+                'user_id' => $userId,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+        $variantId = $variant?->id;
+
+        $existing = DB::table('cart_items')
+            ->where('cart_id', $cartId)
+            ->where('product_id', $product->id)
+            ->when(
+                $variantId,
+                fn ($q) => $q->where('variant_id', $variantId),
+                fn ($q) => $q->whereNull('variant_id')
+            )
+            ->first();
+
+        if ($existing) {
+            DB::table('cart_items')
+                ->where('id', $existing->id)
+                ->update(['quantity' => min($maxStock, (int) $existing->quantity + $qty)]);
+        } else {
+            DB::table('cart_items')->insert([
+                'cart_id' => $cartId,
+                'product_id' => $product->id,
+                'variant_id' => $variantId,
+                'quantity' => $qty,
+            ]);
+        }
+
+        DB::table('carts')->where('id', $cartId)->update(['updated_at' => now()]);
+
+        return (int) DB::table('cart_items')->where('cart_id', $cartId)->sum('quantity');
     }
 
     public function updateQty(Request $request)
@@ -189,34 +216,39 @@ class CartController extends Controller
 
             $rows = DB::table('cart_items')
                 ->join('products', 'cart_items.product_id', '=', 'products.id')
+                ->leftJoin('product_variants', 'cart_items.variant_id', '=', 'product_variants.id')
                 ->where('cart_items.cart_id', $cart->id)
+                ->orderBy('cart_items.id')
                 ->select(
                     'cart_items.id as item_id',
                     'cart_items.product_id',
+                    'cart_items.variant_id',
                     'cart_items.quantity as qty',
                     'products.name',
                     'products.price',
                     'products.image',
-                    'products.quantity as product_stock'
+                    'products.quantity as product_stock',
+                    'product_variants.color as variant_color',
+                    'product_variants.size as variant_size',
+                    'product_variants.price as variant_price',
+                    'product_variants.quantity as variant_stock'
                 )
                 ->get();
 
             return $rows->map(function ($r) {
-                $variant = Schema::hasTable('product_variants')
-                    ? ProductVariant::where('product_id', $r->product_id)->first()
-                    : null;
+                $hasVariant = $r->variant_id !== null && $r->variant_color !== null;
 
-                $price = $variant && !is_null($variant->price) ? (float) $variant->price : (float) $r->price;
-                $maxStock = $variant ? (int) $variant->quantity : (int) $r->product_stock;
+                $price = $hasVariant && !is_null($r->variant_price) ? (float) $r->variant_price : (float) $r->price;
+                $maxStock = $hasVariant ? (int) $r->variant_stock : (int) $r->product_stock;
 
                 return [
                     'key' => 'ci_' . $r->item_id,
                     'item_id' => $r->item_id,
                     'id' => $r->product_id,
                     'product_id' => $r->product_id,
-                    'variant_id' => $variant->id ?? null,
+                    'variant_id' => $hasVariant ? (int) $r->variant_id : null,
                     'name' => $r->name,
-                    'variant' => $variant ? ($variant->color . ' / ' . $variant->size) : 'Mặc định',
+                    'variant' => $hasVariant ? ($r->variant_color . ' / ' . $r->variant_size) : 'Mặc định',
                     'price' => $price,
                     'image' => $r->image,
                     'qty' => max(1, min((int) $r->qty, max(1, $maxStock))),

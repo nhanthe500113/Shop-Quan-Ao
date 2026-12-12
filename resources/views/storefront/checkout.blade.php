@@ -175,10 +175,10 @@
                     <div>
                         <div class="relative">
                             <input type="text" x-model="promoCode" placeholder="Mã giảm giá (Thử: RC50)" class="w-full bg-white/5 border border-white/10 text-[11px] font-bold text-white rounded-lg px-3 py-2 outline-none focus:border-[#C1121F] transition-colors pr-20 uppercase placeholder:text-slate-500">
-                            <button type="button" @click="applyPromo()" class="absolute right-1.5 top-1/2 -translate-y-1/2 text-[9px] font-black bg-white text-slate-900 px-2 py-1 rounded hover:bg-slate-200 transition-colors cursor-pointer">ÁP DỤNG</button>
+                            <button type="button" @click="applyPromo()" :disabled="promoLoading" class="absolute right-1.5 top-1/2 -translate-y-1/2 text-[9px] font-black bg-white text-slate-900 px-2 py-1 rounded hover:bg-slate-200 transition-colors cursor-pointer">ÁP DỤNG</button>
                         </div>
-                        <p x-show="promoApplied" style="display: none;" class="text-[9px] font-bold text-emerald-400 mt-1 flex items-center gap-1"><svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg> Đã giảm 50.000đ</p>
-                        <p x-show="promoError" style="display: none;" class="text-[9px] font-bold text-red-400 mt-1 flex items-center gap-1"><svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg> Mã không hợp lệ</p>
+                        <p x-show="promoApplied" style="display: none;" class="text-[9px] font-bold text-emerald-400 mt-1 flex items-center gap-1"><svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg> <span x-text="promoMessage || 'Áp dụng mã thành công'"></span> (-<span x-text="formatPrice(discount)"></span>)</p>
+                        <p x-show="promoError" style="display: none;" class="text-[9px] font-bold text-red-400 mt-1 flex items-center gap-1"><svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg> <span x-text="promoMessage || 'Mã không hợp lệ'"></span></p>
                     </div>
 
                     <div class="space-y-1.5 text-[11px] font-semibold border-b border-white/10 pb-3 mt-1">
@@ -278,6 +278,8 @@
                 discount: initialDiscount,
                 promoApplied: initialDiscount > 0,
                 promoError: false,
+                promoMessage: '',
+                promoLoading: false,
 
                 isSubmitting: false,
                 errorMessage: '',
@@ -465,15 +467,49 @@
                     clearInterval(this.timerInterval);
                 },
 
-                applyPromo() {
-                    if (this.promoCode.trim().toUpperCase() === 'RC50' && this.subtotal > 0) {
-                        this.discount = 50000;
-                        this.promoApplied = true;
-                        this.promoError = false;
-                    } else {
+                // Kiểm tra mã giảm giá trên server (bảng coupons): hết hạn / hết lượt / chưa đủ giá trị tối thiểu...
+                async applyPromo() {
+                    const code = this.promoCode.trim().toUpperCase();
+                    this.promoMessage = '';
+
+                    if (!code || this.subtotal <= 0) {
                         this.discount = 0;
                         this.promoApplied = false;
                         this.promoError = true;
+                        this.promoMessage = 'Vui lòng nhập mã giảm giá.';
+                        return;
+                    }
+
+                    this.promoLoading = true;
+                    try {
+                        const res = await fetch('{{ route('checkout.coupon') }}', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'X-CSRF-TOKEN': this.csrfToken,
+                                'Accept': 'application/json'
+                            },
+                            body: JSON.stringify({ promo_code: code })
+                        });
+                        const data = await res.json();
+
+                        if (res.ok && data.valid) {
+                            this.discount = Number(data.discount) || 0;
+                            this.promoApplied = true;
+                            this.promoError = false;
+                        } else {
+                            this.discount = 0;
+                            this.promoApplied = false;
+                            this.promoError = true;
+                        }
+                        this.promoMessage = data.message || '';
+                    } catch (e) {
+                        this.discount = 0;
+                        this.promoApplied = false;
+                        this.promoError = true;
+                        this.promoMessage = 'Không kiểm tra được mã giảm giá, vui lòng thử lại.';
+                    } finally {
+                        this.promoLoading = false;
                     }
                 },
 

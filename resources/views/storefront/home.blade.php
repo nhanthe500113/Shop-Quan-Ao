@@ -52,26 +52,22 @@
             return $fallbackImg;
         };
 
-        $findCategoryId = function (array $keywords) use ($categories): ?int {
-            foreach ($categories as $cat) {
-                $lower = \Illuminate\Support\Str::lower($cat->name);
-                foreach ($keywords as $kw) {
-                    if (\Illuminate\Support\Str::contains($lower, $kw)) {
-                        return $cat->id;
-                    }
-                }
+        $buildGroupUrl = function (string $key, string $fallback) use ($quickCategoryIds): string {
+            $ids = $quickCategoryIds[$key] ?? [];
+            if (!empty($ids)) {
+                return '/products?' . http_build_query(['categories' => $ids]);
             }
-            return null;
+            return '/products?category=' . $fallback;
         };
 
         $quickCategories = [
-            ['label' => 'Áo', 'cat_id' => $findCategoryId(['áo thun', 'áo sơ mi', 'áo polo', 'áo']), 'fallback' => 'ao', 'icon' => 'M3 8l4-4h10l4 4v2a2 2 0 01-2 2h-1v8a2 2 0 01-2 2H8a2 2 0 01-2-2v-8H5a2 2 0 01-2-2V8z'],
-            ['label' => 'Quần', 'cat_id' => $findCategoryId(['quần jean', 'quần tây', 'quần short', 'quần']), 'fallback' => 'quan', 'icon' => 'M6 4h12l-1.5 16h-3l-1.5-8-1.5 8h-3L6 4z'],
-            ['label' => 'Giày Dép', 'cat_id' => $findCategoryId(['giày', 'dép', 'sneaker']), 'fallback' => 'giay-dep', 'icon' => 'M4 16h16v2H4zM6 16v-3a3 3 0 013-3h3l4 3h2a2 2 0 012 2v1H6z'],
-            ['label' => 'Túi Xách', 'cat_id' => $findCategoryId(['túi', 'balo', 'ví']), 'fallback' => 'tui-xach', 'icon' => 'M6 8h12v12H6zM9 8V5a3 3 0 016 0v3'],
-            ['label' => 'Áo Khoác', 'cat_id' => $findCategoryId(['áo khoác', 'khoác', 'hoodie', 'jacket']), 'fallback' => 'ao-khoac', 'icon' => 'M12 22V6M12 6L8 2H5l-3 6h3v14h7M12 6l4-4h3l3 6h-3v14h-7'],
-            ['label' => 'Sản Phẩm Mới', 'cat_id' => null, 'fallback' => 'new', 'icon' => 'M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143Z'],
-            ['label' => 'Khác', 'cat_id' => null, 'fallback' => 'khac', 'icon' => 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z'],
+            ['label' => 'Áo', 'href' => $buildGroupUrl('ao', 'ao'), 'icon' => 'M3 8l4-4h10l4 4v2a2 2 0 01-2 2h-1v8a2 2 0 01-2 2H8a2 2 0 01-2-2v-8H5a2 2 0 01-2-2V8z'],
+            ['label' => 'Quần', 'href' => $buildGroupUrl('quan', 'quan'), 'icon' => 'M6 4h12l-1.5 16h-3l-1.5-8-1.5 8h-3L6 4z'],
+            ['label' => 'Giày Dép', 'href' => $buildGroupUrl('giay_dep', 'giay-dep'), 'icon' => 'M4 16h16v2H4zM6 16v-3a3 3 0 013-3h3l4 3h2a2 2 0 012 2v1H6z'],
+            ['label' => 'Túi Xách', 'href' => $buildGroupUrl('tui_xach', 'tui-xach'), 'icon' => 'M6 8h12v12H6zM9 8V5a3 3 0 016 0v3'],
+            ['label' => 'Áo Khoác', 'href' => $buildGroupUrl('ao_khoac', 'ao-khoac'), 'icon' => 'M12 22V6M12 6L8 2H5l-3 6h3v14h7M12 6l4-4h3l3 6h-3v14h-7'],
+            ['label' => 'Sản Phẩm Mới', 'href' => '/products?sort=latest', 'icon' => 'M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143Z'],
+            ['label' => 'Khác', 'href' => $buildGroupUrl('khac', 'khac'), 'icon' => 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z'],
         ];
 
         $wishlistedSet = array_flip($wishlistedIds ?? []);
@@ -190,12 +186,7 @@
 
             <div class="grid grid-cols-3 md:grid-cols-4 lg:grid-cols-7 gap-3">
                 @foreach ($quickCategories as $item)
-                    @php
-                        $href = $item['cat_id']
-                            ? '/products?category=' . $item['cat_id']
-                            : ($item['fallback'] === 'new' ? '/products?sort=latest' : '/products?category=' . $item['fallback']);
-                    @endphp
-                    <a href="{{ $href }}" class="bg-white rounded-[1.25rem] p-4 flex flex-col items-center justify-center gap-3 shadow-sm hover:shadow-lg hover:scale-105 transition-all duration-300 border border-slate-100 group">
+                    <a href="{{ $item['href'] }}" class="bg-white rounded-[1.25rem] p-4 flex flex-col items-center justify-center gap-3 shadow-sm hover:shadow-lg hover:scale-105 transition-all duration-300 border border-slate-100 group">
                         <div class="w-12 h-12 rounded-xl bg-[#FDF0F2] group-hover:bg-[#C1121F] flex items-center justify-center text-[#C1121F] group-hover:text-white transition-colors duration-300 group-hover:scale-110">
                             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="{{ $item['icon'] }}"></path></svg>
                         </div>
@@ -227,8 +218,9 @@
                             ? $product->price * (100 - $discount) / 100
                             : $product->price;
                         $isLiked = isset($wishlistedSet[$product->id]);
+                        $detailUrl = route('product.show', $product->id);
                     @endphp
-                    <div onclick="window.location.href='{{ route('product.show', $product->id) }}'" class="cursor-pointer min-w-[250px] w-[250px] bg-white rounded-[2rem] p-3 shadow-sm hover:shadow-xl transition-all duration-300 border border-slate-100 group flex flex-col snap-start shrink-0">
+                    <div onclick="window.location.href='{{ $detailUrl }}'" class="cursor-pointer min-w-[250px] w-[250px] bg-white rounded-[2rem] p-3 shadow-sm hover:shadow-xl transition-all duration-300 border border-slate-100 group flex flex-col snap-start shrink-0">
                         <div class="relative overflow-hidden rounded-[1.5rem] bg-slate-100 aspect-[4/5] mb-4">
                             <div class="absolute top-3 left-3 flex gap-1.5 z-10">
                                 <span class="bg-[#C1121F] text-white text-[11px] font-black px-2.5 py-1 rounded-lg shadow-sm">NEW</span>
@@ -247,17 +239,19 @@
 
                             <img src="{{ $imageUrl }}" alt="{{ $product->name }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" onerror="this.onerror=null;this.src='{{ $fallbackImg }}';">
 
-                            <div class="absolute inset-x-0 bottom-0 p-1 flex gap-1 translate-y-full opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300 ease-out bg-gradient-to-t from-black/60 to-transparent pt-8">
-                                <button type="button"
-                                        @click.stop="rcAddToCart({ productId: {{ $product->id }}, quantity: 1, event: $event })"
-                                        class="w-7 h-7 bg-white text-slate-900 rounded-md hover:bg-slate-100 flex justify-center items-center shrink-0 shadow-sm cursor-pointer">
-                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"></path></svg>
-                                </button>
-                                <button type="button"
-                                        @click.stop="rcAddToCart({ productId: {{ $product->id }}, quantity: 1, goTo: '/checkout', event: $event })"
-                                        class="flex-1 text-center bg-[#C1121F] text-white font-black text-[9px] py-1 rounded-md hover:bg-red-800 shadow-sm uppercase tracking-wide cursor-pointer">
+                            {{-- Đồng bộ giỏ hàng & mua ngay đưa đến trang chi tiết để chọn màu/size --}}
+                            <div class="absolute inset-x-0 bottom-0 p-1.5 flex gap-1.5 translate-y-full opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300 ease-out bg-gradient-to-t from-black/60 to-transparent pt-8">
+                                <a href="{{ $detailUrl }}"
+                                   @click.stop
+                                   title="Chọn phân loại & thêm giỏ"
+                                   class="w-8 h-8 bg-white text-slate-900 rounded-lg hover:bg-slate-100 flex justify-center items-center shrink-0 shadow-sm cursor-pointer">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"></path></svg>
+                                </a>
+                                <a href="{{ $detailUrl }}"
+                                   @click.stop
+                                   class="flex-1 flex items-center justify-center bg-[#C1121F] text-white font-black text-[10px] py-1.5 rounded-lg hover:bg-red-800 shadow-sm uppercase tracking-wide cursor-pointer">
                                     Mua Ngay
-                                </button>
+                                </a>
                             </div>
                         </div>
                         <div class="px-2 pb-2 flex flex-col flex-grow justify-end">
@@ -312,8 +306,9 @@
                             ? $product->price * (100 - $discount) / 100
                             : $product->price;
                         $isLiked = isset($wishlistedSet[$product->id]);
+                        $detailUrl = route('product.show', $product->id);
                     @endphp
-                    <div onclick="window.location.href='{{ route('product.show', $product->id) }}'" class="cursor-pointer min-w-[250px] w-[250px] bg-white rounded-[2rem] p-3 shadow-sm hover:shadow-xl transition-all duration-300 border border-slate-100 group flex flex-col snap-start shrink-0">
+                    <div onclick="window.location.href='{{ $detailUrl }}'" class="cursor-pointer min-w-[250px] w-[250px] bg-white rounded-[2rem] p-3 shadow-sm hover:shadow-xl transition-all duration-300 border border-slate-100 group flex flex-col snap-start shrink-0">
                         <div class="relative overflow-hidden rounded-[1.5rem] bg-slate-100 aspect-[4/5] mb-4">
                             <div class="absolute top-3 left-3 flex gap-1.5 z-10">
                                 @if ($index === 1)
@@ -336,17 +331,19 @@
 
                             <img src="{{ $imageUrl }}" alt="{{ $product->name }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" onerror="this.onerror=null;this.src='{{ $fallbackImg }}';">
 
-                            <div class="absolute inset-x-0 bottom-0 p-1 flex gap-1 translate-y-full opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300 ease-out bg-gradient-to-t from-black/60 to-transparent pt-8">
-                                <button type="button"
-                                        @click.stop="rcAddToCart({ productId: {{ $product->id }}, quantity: 1, event: $event })"
-                                        class="w-7 h-7 bg-white text-slate-900 rounded-md hover:bg-slate-100 flex justify-center items-center shrink-0 shadow-sm cursor-pointer">
-                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"></path></svg>
-                                </button>
-                                <button type="button"
-                                        @click.stop="rcAddToCart({ productId: {{ $product->id }}, quantity: 1, goTo: '/checkout', event: $event })"
-                                        class="flex-1 text-center bg-[#C1121F] text-white font-black text-[9px] py-1 rounded-md hover:bg-red-800 shadow-sm uppercase tracking-wide cursor-pointer">
+                            {{-- Đồng bộ giỏ hàng & mua ngay đưa đến trang chi tiết để chọn màu/size --}}
+                            <div class="absolute inset-x-0 bottom-0 p-1.5 flex gap-1.5 translate-y-full opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300 ease-out bg-gradient-to-t from-black/60 to-transparent pt-8">
+                                <a href="{{ $detailUrl }}"
+                                   @click.stop
+                                   title="Chọn phân loại & thêm giỏ"
+                                   class="w-8 h-8 bg-white text-slate-900 rounded-lg hover:bg-slate-100 flex justify-center items-center shrink-0 shadow-sm cursor-pointer">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"></path></svg>
+                                </a>
+                                <a href="{{ $detailUrl }}"
+                                   @click.stop
+                                   class="flex-1 flex items-center justify-center bg-[#C1121F] text-white font-black text-[10px] py-1.5 rounded-lg hover:bg-red-800 shadow-sm uppercase tracking-wide cursor-pointer">
                                     Mua Ngay
-                                </button>
+                                </a>
                             </div>
                         </div>
                         <div class="px-2 pb-2 flex flex-col flex-grow justify-end">

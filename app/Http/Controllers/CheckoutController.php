@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Coupon;
 use App\Models\Invoice;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\OrderStatusHistory;
 use App\Models\Payment;
 use App\Models\PaymentHistory;
 use App\Models\Product;
@@ -42,16 +44,41 @@ class CheckoutController extends Controller
             : $allItems->values();
     }
 
+    /**
+     * Tính tiền theo dữ liệu trong DB. Mã giảm giá lấy từ bảng `coupons`
+     * (hết hạn / hết lượt / chưa đủ giá trị tối thiểu thì không được áp dụng).
+     */
     private function calculateTotals($items, ?string $requestPromo = null): array
     {
         $selection = session()->get('checkout_selection');
         $subtotal = (float) $items->sum(fn($i) => (float) $i['price'] * (int) $i['qty']);
-        $shippingFee = $subtotal >= 299000 ? 0 : 30000;
+        $shippingFee = $subtotal >= 299000 ? 0.0 : 30000.0;
+
         $promoCode = strtoupper(trim((string) ($requestPromo ?: ($selection['promo_code'] ?? ''))));
-        $discount = ($promoCode === 'RC50' && $subtotal > 0) ? 50000 : 0;
+        $discount = 0.0;
+        $coupon = null;
+        $couponMessage = null;
+
+        if ($promoCode !== '' && $subtotal > 0) {
+            $found = Coupon::findByCode($promoCode);
+            if (!$found) {
+                $couponMessage = 'Mã giảm giá không tồn tại.';
+            } else {
+                [$ok, $amount, $couponMessage] = $found->evaluate($subtotal);
+                if ($ok) {
+                    $coupon = $found;
+                    $discount = $amount;
+                }
+            }
+        }
+
+        if (!$coupon) {
+            $promoCode = '';
+        }
+
         $total = max(0, $subtotal + $shippingFee - $discount);
 
-        return compact('subtotal', 'shippingFee', 'promoCode', 'discount', 'total');
+        return compact('subtotal', 'shippingFee', 'promoCode', 'discount', 'total', 'coupon', 'couponMessage');
     }
 
     private function formatFullAddress(array $data): string
@@ -114,10 +141,16 @@ class CheckoutController extends Controller
         }
     }
 
+    /**
+     * Tạo đơn + chi tiết + thanh toán trong 1 transaction:
+     * khoá & trừ tồn kho đúng biến thể, ghi nhận mã giảm giá, ghi lịch sử trạng thái.
+     *
+     * @param array $calc kết quả của calculateTotals()
+     */
     private function persistOrder(
         array $data,
         $items,
-        float $total,
+        array $calc,
         string $paymentMethodDb,
         string $paymentStatusDb,
         string $orderStatusDb,
@@ -130,7 +163,7 @@ class CheckoutController extends Controller
         return DB::transaction(function () use (
             $data,
             $items,
-            $total,
+            $calc,
             $fullAddress,
             $paymentMethodDb,
             $paymentStatusDb,
@@ -139,6 +172,8 @@ class CheckoutController extends Controller
             $userId,
             $clearCart
         ) {
+            // 1. Khoá + kiểm tra + trừ tồn kho, đồng thời chụp lại thông tin để lưu vào order_items
+            $lines = [];
             foreach ($items as $item) {
                 $product = Product::lockForUpdate()->findOrFail($item['product_id']);
                 $qty = (int) $item['qty'];
@@ -146,27 +181,46 @@ class CheckoutController extends Controller
                 if ($qty < 1) {
                     abort(422, 'Số lượng sản phẩm không hợp lệ.');
                 }
+                if ($product->status !== 'active') {
+                    abort(422, "Sản phẩm {$product->name} hiện không còn được bán.");
+                }
 
-                if (!empty($item['variant_id']) && Schema::hasTable('product_variants')) {
+                $variant = null;
+                if (!empty($item['variant_id'])) {
                     $variant = ProductVariant::lockForUpdate()->find($item['variant_id']);
-                    if ($variant) {
-                        if ((int) $variant->quantity < $qty) {
-                            abort(422, "Biến thể {$variant->sku} không đủ tồn kho.");
-                        }
-                        $variant->decrement('quantity', $qty);
-                        $product->update([
-                            'quantity' => (int) ProductVariant::where('product_id', $product->id)->sum('quantity'),
-                        ]);
-                        continue;
+                    if (!$variant || (int) $variant->product_id !== (int) $product->id) {
+                        abort(422, "Biến thể của sản phẩm {$product->name} không còn tồn tại.");
                     }
+                    if ((int) $variant->quantity < $qty) {
+                        abort(422, "{$product->name} ({$variant->color} / {$variant->size}) không đủ tồn kho.");
+                    }
+                    $variant->decrement('quantity', $qty);
+                    $product->syncStockFromVariants();
+                } else {
+                    if ((int) $product->quantity < $qty) {
+                        abort(422, "Sản phẩm {$product->name} không đủ tồn kho.");
+                    }
+                    $product->decrement('quantity', $qty);
                 }
 
-                if ((int) $product->quantity < $qty) {
-                    abort(422, "Sản phẩm {$product->name} không đủ tồn kho.");
-                }
-                $product->decrement('quantity', $qty);
+                $lines[] = compact('product', 'variant', 'qty') + ['price' => (float) $item['price']];
             }
 
+            // 2. Mã giảm giá: kiểm tra lại trong transaction (tránh 2 người cùng dùng lượt cuối)
+            $couponCode = null;
+            if (!empty($calc['coupon'])) {
+                $coupon = Coupon::lockForUpdate()->find($calc['coupon']->id);
+                [$ok, , $message] = $coupon ? $coupon->evaluate((float) $calc['subtotal']) : [false, 0, 'Mã giảm giá không tồn tại.'];
+                if (!$ok) {
+                    abort(422, $message);
+                }
+                $coupon->increment('used_count');
+                $couponCode = $coupon->code;
+            }
+
+            $total = (float) $calc['total'];
+
+            // 3. Đơn hàng
             $order = Order::create([
                 'user_id' => $userId,
                 'receiver_name' => $data['name'],
@@ -174,22 +228,36 @@ class CheckoutController extends Controller
                 'order_date' => now(),
                 'shipping_address' => $fullAddress,
                 'note' => $data['note'] ?? null,
+                'subtotal' => $calc['subtotal'],
+                'shipping_fee' => $calc['shippingFee'],
+                'discount_amount' => $calc['discount'],
+                'coupon_code' => $couponCode,
                 'total_amount' => $total,
                 'status' => $orderStatusDb,
             ]);
 
-            foreach ($items as $item) {
-                $qty = (int) $item['qty'];
-                $price = (float) $item['price'];
+            foreach ($lines as $line) {
                 OrderItem::create([
                     'order_id' => $order->id,
-                    'product_id' => $item['product_id'],
-                    'quantity' => $qty,
-                    'price' => $price,
-                    'subtotal' => $qty * $price,
+                    'product_id' => $line['product']->id,
+                    'variant_id' => $line['variant']?->id,
+                    'product_name' => $line['product']->name,
+                    'color' => $line['variant']?->color,
+                    'size' => $line['variant']?->size,
+                    'quantity' => $line['qty'],
+                    'price' => $line['price'],
+                    'subtotal' => $line['qty'] * $line['price'],
                 ]);
             }
 
+            OrderStatusHistory::create([
+                'order_id' => $order->id,
+                'old_status' => null,
+                'new_status' => $orderStatusDb,
+                'note' => 'Đơn hàng được tạo',
+            ]);
+
+            // 4. Thanh toán
             $code = $transCode ?: ('RC_' . now()->format('ymd') . '_' . $order->id . '_' . strtoupper(Str::random(4)));
 
             $payment = Payment::create([
@@ -235,7 +303,7 @@ class CheckoutController extends Controller
                     'payment_status' => 'paid',
                     'payment_date' => now(),
                 ]);
-                Order::where('id', $lockedPayment->order_id)->update(['status' => 'confirmed']);
+                Order::find($lockedPayment->order_id)?->changeStatus('confirmed', 'Thanh toán ZaloPay thành công');
 
                 $this->recordPaymentHistory(
                     $lockedPayment->id,
@@ -246,7 +314,8 @@ class CheckoutController extends Controller
                 $this->ensureInvoiceForPayment($lockedPayment, (float) $lockedPayment->amount);
             } else {
                 $lockedPayment->update(['payment_status' => 'failed']);
-                Order::where('id', $lockedPayment->order_id)->update(['status' => 'cancelled']);
+                // Huỷ đơn: hoàn tồn kho đúng biến thể + hoàn lượt mã giảm giá + ghi lịch sử
+                Order::find($lockedPayment->order_id)?->cancel('Thanh toán ZaloPay thất bại hoặc hết hạn');
 
                 $this->recordPaymentHistory(
                     $lockedPayment->id,
@@ -313,7 +382,7 @@ class CheckoutController extends Controller
         [$order, , $code] = $this->persistOrder(
             $data,
             $items,
-            (float) $calc['total'],
+            $calc,
             'COD',
             'pending',
             'pending'
@@ -415,7 +484,7 @@ class CheckoutController extends Controller
             $payment->update(['transaction_code' => $code]);
         } else {
             [$order, $payment] = $this->persistOrder(
-                $data, $items, (float) $amount, 'ZALOPAY', 'pending', 'pending', $code,
+                $data, $items, $calc, 'ZALOPAY', 'pending', 'pending', $code,
                 false // chưa xoá giỏ hàng, chỉ xoá khi đã thanh toán thành công
             );
         }
@@ -584,8 +653,41 @@ class CheckoutController extends Controller
         return redirect()->route('order.success', ['order' => $payment->order_id]);
     }
 
+    /**
+     * Khách bấm "Áp dụng" mã giảm giá ở trang thanh toán -> kiểm tra bằng bảng coupons.
+     */
+    public function applyCoupon(Request $request, CartController $cartController)
+    {
+        $data = $request->validate([
+            'promo_code' => ['required', 'string', 'max:50'],
+        ]);
+
+        $items = $this->resolveCheckoutItems($cartController);
+        $subtotal = (float) $items->sum(fn($i) => (float) $i['price'] * (int) $i['qty']);
+
+        $coupon = Coupon::findByCode($data['promo_code']);
+        if (!$coupon || $subtotal <= 0) {
+            return response()->json(['valid' => false, 'discount' => 0, 'message' => 'Mã giảm giá không tồn tại.']);
+        }
+
+        [$ok, $discount, $message] = $coupon->evaluate($subtotal);
+
+        return response()->json([
+            'valid' => $ok,
+            'discount' => $ok ? $discount : 0,
+            'code' => $coupon->code,
+            'message' => $message,
+        ]);
+    }
+
     public function success(Order $order)
     {
+        // Chỉ chủ đơn hoặc admin được xem (tránh đoán mã đơn để xem đơn người khác)
+        abort_unless(
+            Auth::check() && ((int) $order->user_id === (int) Auth::id() || Auth::user()->role === 'admin'),
+            403
+        );
+
         $order->load(['items.product']);
         $payment = Payment::where('order_id', $order->id)->first();
 

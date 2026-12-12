@@ -103,11 +103,89 @@ class HomeController extends Controller
             ? Wishlist::where('user_id', Auth::id())->pluck('product_id')->all()
             : [];
 
+        $groupKeywords = [   
+            'ao' => ['áo'],
+            'ao_exclude' => ['áo khoác', 'khoác', 'hoodie', 'jacket'], 
+            'quan' => ['quần'],
+            'giay_dep' => ['giày', 'dép', 'sneaker', 'sandal'],
+            'tui_xach' => ['túi', 'balo', 'ví'],
+            'ao_khoac' => ['áo khoác', 'khoác', 'hoodie', 'jacket', 'blazer'],
+        ];
+
+        $allMatchedIds = [];
+        $quickCategoryIds = [
+            'ao' => [],
+            'quan' => [],
+            'giay_dep' => [],
+            'tui_xach' => [],
+            'ao_khoac' => [],
+        ];
+
+        foreach ($categories as $cat) {
+            $nameLower = mb_strtolower($cat->name, 'UTF-8');
+
+            // Áo khoác
+            foreach ($groupKeywords['ao_khoac'] as $kw) {
+                if (str_contains($nameLower, $kw)) {
+                    $quickCategoryIds['ao_khoac'][] = $cat->id;
+                    $allMatchedIds[] = $cat->id;
+                    break;
+                }
+            }
+
+            // Áo (không tính áo khoác)
+            $isOuterwear = false;
+            foreach ($groupKeywords['ao_exclude'] as $ex) {
+                if (str_contains($nameLower, $ex)) {
+                    $isOuterwear = true;
+                    break;
+                }
+            }
+            if (!$isOuterwear && str_contains($nameLower, 'áo')) {
+                $quickCategoryIds['ao'][] = $cat->id;
+                $allMatchedIds[] = $cat->id;
+            }
+
+            // Quần
+            if (str_contains($nameLower, 'quần')) {
+                $quickCategoryIds['quan'][] = $cat->id;
+                $allMatchedIds[] = $cat->id;
+            }
+
+            // Giày dép
+            foreach ($groupKeywords['giay_dep'] as $kw) {
+                if (str_contains($nameLower, $kw)) {
+                    $quickCategoryIds['giay_dep'][] = $cat->id;
+                    $allMatchedIds[] = $cat->id;
+                    break;
+                }
+            }
+
+            // Túi xách
+            foreach ($groupKeywords['tui_xach'] as $kw) {
+                if (str_contains($nameLower, $kw)) {
+                    $quickCategoryIds['tui_xach'][] = $cat->id;
+                    $allMatchedIds[] = $cat->id;
+                    break;
+                }
+            }
+        }
+
+        // Mục "Khác": lấy tất cả danh mục không nằm trong 5 nhóm trên
+        $quickCategoryIds['khac'] = $categories
+            ->whereNotIn('id', array_unique($allMatchedIds))
+            ->pluck('id')
+            ->values()
+            ->all();
+
         return view('storefront.home', compact(
             'newProducts',
             'bestSellers',
             'categories',
-            'wishlistedIds'
+            'wishlistedIds',
+            'quickCategoryIds'
         ));
+
+        
     }
 }

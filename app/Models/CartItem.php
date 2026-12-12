@@ -14,6 +14,7 @@ class CartItem extends Model
     protected $fillable = [
         'cart_id',
         'product_id',
+        'variant_id',
         'quantity',
     ];
 
@@ -21,19 +22,18 @@ class CartItem extends Model
         'quantity' => 'integer',
     ];
 
-    /**
-     * Sản phẩm trong giỏ hàng thuộc về một giỏ hàng.
-     */
     public function cart(): BelongsTo
     {
         return $this->belongsTo(Cart::class, 'cart_id');
     }
 
-    /**
-     * Chi tiết giỏ hàng liên kết với một sản phẩm.
-     */
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class, 'product_id');
+    }
+
+    public function variant(): BelongsTo
+    {
+        return $this->belongsTo(ProductVariant::class, 'variant_id');
     }
 }
