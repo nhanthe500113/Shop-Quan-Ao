@@ -24,8 +24,9 @@ class SizeChart extends Model
     ];
 
     /**
-     * Bảng size áp dụng cho 1 giới tính (+ danh mục nếu có), mỗi size một dòng, xếp từ nhỏ đến lớn.
-     * Ưu tiên: dòng theo đúng danh mục > dòng chung; đúng giới tính > unisex.
+     * Bảng size áp dụng cho 1 giới tính, mỗi size một dòng, xếp từ nhỏ đến lớn.
+     * Danh mục CÓ bảng riêng -> dùng đúng bảng riêng đó (thay thế hoàn toàn, không trộn với bảng chung);
+     * ngược lại dùng bảng chung. Dòng đúng giới tính được ưu tiên hơn dòng unisex cùng size.
      */
     public static function chartFor(string $gender, ?int $categoryId = null): Collection
     {
@@ -39,8 +40,13 @@ class SizeChart extends Model
             })
             ->get();
 
-        return $rows
-            ->sort(fn (self $a, self $b) => [$a->category_id ? 0 : 1, $a->gender === $gender ? 0 : 1] <=> [$b->category_id ? 0 : 1, $b->gender === $gender ? 0 : 1])
+        $custom = $categoryId ? $rows->where('category_id', $categoryId) : collect();
+        $scoped = $custom->isNotEmpty() && $custom->contains('gender', $gender)
+            ? $custom
+            : $rows->whereNull('category_id');
+
+        return $scoped
+            ->sort(fn (self $a, self $b) => ($a->gender === $gender ? 0 : 1) <=> ($b->gender === $gender ? 0 : 1))
             ->unique('size')
             ->sortBy('sort_order')
             ->values();
@@ -59,13 +65,35 @@ class SizeChart extends Model
      */
     public static function recommend(string $gender, int $heightCm, int $weightKg, ?int $categoryId = null, string $fit = 'regular'): ?array
     {
+        $genders = $gender === 'unisex' ? ['male', 'female'] : [$gender];
+
+        $evals = [];
+        foreach ($genders as $g) {
+            $evals[] = self::evaluate($g, self::chartFor($g, $categoryId), $heightCm, $weightKg);
+        }
+
+        return self::buildRecommendation($evals, $fit);
+    }
+
+    /**
+     * Thử tính với một bảng size truyền vào (chưa lưu DB) - dùng ở trang quản trị để xem thử trước khi lưu.
+     * Cùng thuật toán với recommend().
+     *
+     * @param Collection<int, self> $rows các dòng size (có thể là Model chưa lưu)
+     */
+    public static function recommendFromRows(string $gender, Collection $rows, int $heightCm, int $weightKg, string $fit = 'regular'): ?array
+    {
+        return self::buildRecommendation([self::evaluate($gender, $rows->sortBy('sort_order')->values(), $heightCm, $weightKg)], $fit);
+    }
+
+    /** @param array<int, array|null> $evals kết quả evaluate() của từng bảng ứng viên */
+    private static function buildRecommendation(array $evals, string $fit): ?array
+    {
         $fit = in_array($fit, self::FITS, true) ? $fit : 'regular';
 
-        $candidates = $gender === 'unisex' ? ['male', 'female'] : [$gender];
         $best = null;
-        foreach ($candidates as $g) {
-            $eval = self::evaluate($g, $heightCm, $weightKg, $categoryId);
-            if ($eval && (!$best || $eval['best']['score'] < $best['best']['score'])) {
+        foreach (array_filter($evals) as $eval) {
+            if (!$best || $eval['best']['score'] < $best['best']['score']) {
                 $best = $eval;
             }
         }
@@ -121,9 +149,8 @@ class SizeChart extends Model
     }
 
     /** Chấm điểm từng size theo độ lệch (đã chuẩn hoá) giữa số đo và khoảng của size; trong khoảng = 0. */
-    private static function evaluate(string $gender, int $heightCm, int $weightKg, ?int $categoryId): ?array
+    private static function evaluate(string $gender, Collection $rows, int $heightCm, int $weightKg): ?array
     {
-        $rows = self::chartFor($gender, $categoryId);
         if ($rows->isEmpty()) {
             return null;
         }

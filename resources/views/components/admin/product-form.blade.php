@@ -41,7 +41,7 @@
                     </select>
                 </div>
                 <div>
-                    <label class="text-[12px] font-black text-slate-800 mb-1.5 block">Thương hiệu</label>
+                    <label class="text-[12px] font-black text-slate-800 mb-1.5 flex items-center justify-between">Thương hiệu <a href="{{ route('admin.brands.index') }}" target="_blank" class="text-[11px] font-bold text-blue-600 hover:underline">+ Quản lý thương hiệu</a></label>
                     <select x-model="editingItem.brand_id" class="w-full bg-slate-50 border border-slate-200 text-[13px] font-bold text-slate-800 rounded-xl px-4 py-2.5 outline-none focus:border-[#C1121F]/40 cursor-pointer">
                         <option value="">-- Không có --</option>
                         @foreach ($brands as $brand)

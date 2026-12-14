@@ -69,6 +69,16 @@
                 <span x-show="sidebarOpen" class="text-[13px] whitespace-nowrap">Danh Mục</span>
             </a>
 
+            <a href="/admin/brands" class="flex items-center gap-3 px-3 py-2.5 transition-all duration-200 {{ request()->is('admin/brands*') ? 'bg-[#C1121F]/10 text-[#C1121F] font-bold rounded-xl' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold rounded-xl' }}">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z"></path></svg>
+                <span x-show="sidebarOpen" class="text-[13px] whitespace-nowrap">Thương Hiệu</span>
+            </a>
+
+            <a href="/admin/size-charts" class="flex items-center gap-3 px-3 py-2.5 transition-all duration-200 {{ request()->is('admin/size-charts*') ? 'bg-[#C1121F]/10 text-[#C1121F] font-bold rounded-xl' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold rounded-xl' }}">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 17l13-13 3 3L7 20H4v-3zm4-4l2 2m1-5l2 2m1-5l2 2"></path></svg>
+                <span x-show="sidebarOpen" class="text-[13px] whitespace-nowrap">Bảng Size</span>
+            </a>
+
             <a href="/admin/orders" class="flex items-center justify-between px-3 py-2.5 transition-all duration-200 {{ request()->is('admin/orders*') ? 'bg-[#C1121F]/10 text-[#C1121F] font-bold rounded-xl' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900 font-semibold rounded-xl' }}">
                 <div class="flex items-center gap-3">
                     <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"></path></svg>

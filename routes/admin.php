@@ -1,11 +1,13 @@
 <?php
 
 use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\AdminBrandController;
 use App\Http\Controllers\AdminCategoryController;
 use App\Http\Controllers\AdminCouponController;
 use App\Http\Controllers\AdminCustomerController;
 use App\Http\Controllers\AdminProductController;
 use App\Http\Controllers\AdminPromotionController;
+use App\Http\Controllers\AdminSizeChartController;
 use App\Http\Controllers\ExcelImportController;
 use App\Http\Controllers\OrderController;
 use Illuminate\Support\Facades\Route;
@@ -37,6 +39,17 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::post('/categories', [AdminCategoryController::class, 'store'])->name('categories.store');
     Route::put('/categories/{id}', [AdminCategoryController::class, 'update'])->whereNumber('id')->name('categories.update');
     Route::delete('/categories/{id}', [AdminCategoryController::class, 'destroy'])->whereNumber('id')->name('categories.destroy');
+
+    // Thương hiệu
+    Route::get('/brands', [AdminBrandController::class, 'index'])->name('brands.index');
+    Route::post('/brands', [AdminBrandController::class, 'store'])->name('brands.store');
+    Route::put('/brands/{id}', [AdminBrandController::class, 'update'])->whereNumber('id')->name('brands.update');
+    Route::delete('/brands/{id}', [AdminBrandController::class, 'destroy'])->whereNumber('id')->name('brands.destroy');
+
+    // Bảng size (tư vấn chọn size)
+    Route::get('/size-charts', [AdminSizeChartController::class, 'index'])->name('size-charts.index');
+    Route::put('/size-charts', [AdminSizeChartController::class, 'save'])->name('size-charts.save');
+    Route::post('/size-charts/preview', [AdminSizeChartController::class, 'preview'])->name('size-charts.preview');
 
     // Đơn hàng
     Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
