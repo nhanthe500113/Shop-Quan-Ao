@@ -68,9 +68,6 @@ Route::middleware('auth')->group(function () {
 // Webhook do máy chủ ZaloPay gọi (không có session/đăng nhập) -> KHÔNG đặt trong nhóm auth; đã miễn CSRF ở bootstrap/app.php
 Route::post('/checkout/zalopay/webhook', [CheckoutController::class, 'zalopayWebhook'])->name('checkout.zalopay.webhook');
 
-// Tư vấn chọn size theo chiều cao / cân nặng
-Route::get('/api/size-advice', [SizeAdviceController::class, 'recommend'])->name('size.advice');
-
 Route::get('/order-success', function () {
     return view('storefront.order-success');
 });
@@ -140,3 +137,4 @@ Route::get('/fastbuy', function (Request $request) {
 });
 
 require __DIR__ . '/admin.php';
+require __DIR__ . '/size.php';

@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Category;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\SizeChart;
+use App\Services\SizeAdvisor;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -223,12 +225,8 @@ class ProfileController extends Controller
                 ->get()
             : collect();
 
-        $savedBodyProfile = session('user_body_profile', [
-            'gender' => 'male',
-            'category_id' => '',
-            'height' => '',
-            'weight' => '',
-        ]);
+        // Hồ sơ số đo đã lưu (tài khoản đã đăng nhập -> bảng users; chưa có -> session)
+        $savedBodyProfile = app(SizeAdvisor::class)->profile();
 
         return view('storefront.profile', [
             'user' => $user,
@@ -364,34 +362,30 @@ class ProfileController extends Controller
         }
 
         DB::transaction(function () use ($order, $user) {
-            $oldStatus = $order->status;
-            $order->update(['status' => 'cancelled']);
+            // Hoàn kho đúng biến thể + hoàn lượt mã giảm giá + ghi lịch sử trạng thái (nằm trong Order::cancel)
+            $order->cancel('Khách hàng tự hủy đơn từ trang hồ sơ cá nhân', $user->id);
 
-            // Hoàn lại tồn kho sản phẩm và biến thể
-            $items = DB::table('order_items')->where('order_id', $order->id)->get();
-            foreach ($items as $item) {
-                if ($item->variant_id) {
-                    DB::table('product_variants')
-                        ->where('id', $item->variant_id)
-                        ->increment('quantity', $item->quantity);
+            // Cập nhật giao dịch thanh toán của đơn
+            $payment = DB::table('payments')->where('order_id', $order->id)->first();
+            if ($payment && Schema::hasTable('payment_history')) {
+                if ($payment->payment_status === 'pending') {
+                    DB::table('payments')->where('id', $payment->id)->update(['payment_status' => 'failed', 'updated_at' => now()]);
+                    $note = 'Khách hàng hủy đơn';
+                    $newStatus = 'failed';
+                } elseif ($payment->payment_status === 'paid') {
+                    $note = 'Khách hủy đơn sau khi đã thanh toán - cần hoàn tiền cho khách';
+                    $newStatus = 'paid';
                 }
-                if ($item->product_id) {
-                    DB::table('products')
-                        ->where('id', $item->product_id)
-                        ->increment('quantity', $item->quantity);
-                }
-            }
 
-            // Ghi lịch sử thay đổi trạng thái đơn hàng
-            if (Schema::hasTable('order_status_history')) {
-                DB::table('order_status_history')->insert([
-                    'order_id' => $order->id,
-                    'old_status' => $oldStatus,
-                    'new_status' => 'cancelled',
-                    'note' => 'Khách hàng tự hủy đơn từ trang hồ sơ cá nhân',
-                    'changed_by' => $user->id,
-                    'created_at' => now(),
-                ]);
+                if (isset($note)) {
+                    DB::table('payment_history')->insert([
+                        'payment_id' => $payment->id,
+                        'old_status' => $payment->payment_status,
+                        'new_status' => $newStatus,
+                        'note' => $note,
+                        'created_at' => now(),
+                    ]);
+                }
             }
         });
 
@@ -401,13 +395,14 @@ class ProfileController extends Controller
         ]);
     }
 
-    public function adviseSize(Request $request)
+    public function adviseSize(Request $request, SizeAdvisor $advisor)
     {
         $validated = $request->validate([
             'gender' => 'required|in:male,female,unisex',
-            'category_id' => 'nullable|integer',
+            'category_id' => 'nullable|integer|exists:categories,id',
             'height' => 'required|numeric|min:120|max:220',
             'weight' => 'required|numeric|min:30|max:160',
+            'fit' => 'nullable|in:tight,regular,loose',
         ], [
             'height.required' => 'Vui lòng nhập chiều cao (cm).',
             'height.min' => 'Chiều cao tối thiểu 120 cm.',
@@ -417,55 +412,44 @@ class ProfileController extends Controller
             'weight.max' => 'Cân nặng tối đa 160 kg.',
         ]);
 
-        // Lưu hồ sơ số đo vào session để tái sử dụng
-        session(['user_body_profile' => $validated]);
-
-        $height = (float) $validated['height'];
-        $weight = (float) $validated['weight'];
+        $height = (int) round((float) $validated['height']);
+        $weight = (int) round((float) $validated['weight']);
         $gender = $validated['gender'];
-        $categoryId = $validated['category_id'] ?? null;
+        $categoryId = !empty($validated['category_id']) ? (int) $validated['category_id'] : null;
+        $fit = $validated['fit'] ?? $advisor->profile()['fit']; // không gửi thì giữ kiểu mặc đã chọn ở trang sản phẩm
 
-        $query = DB::table('size_charts')
-            ->whereIn('gender', [$gender, 'unisex']);
+        // Lưu hồ sơ số đo: tài khoản (DB) + session, để trang chi tiết sản phẩm tự dùng lại
+        $advisor->saveProfile([
+            'height' => $height,
+            'weight' => $weight,
+            'gender' => $gender,
+            'fit' => $fit,
+            'category_id' => $categoryId,
+        ]);
 
-        if (!empty($categoryId)) {
-            $query->where(function ($q) use ($categoryId) {
-                $q->where('category_id', $categoryId)->orWhereNull('category_id');
-            })->orderByRaw('CASE WHEN category_id = ? THEN 0 ELSE 1 END', [$categoryId]);
-        }
-
-        $charts = $query->orderBy('sort_order')->get();
-
-        // Tìm size khớp cả chiều cao lẫn cân nặng
-        $matched = $charts->first(function ($row) use ($height, $weight) {
-            $hOk = (is_null($row->height_min) || $height >= $row->height_min)
-                && (is_null($row->height_max) || $height <= $row->height_max);
-            $wOk = (is_null($row->weight_min) || $weight >= $row->weight_min)
-                && (is_null($row->weight_max) || $weight <= $row->weight_max);
-            return $hOk && $wOk;
-        });
-
-        // Nếu chưa khớp chính xác tuyệt đối, tính độ lệch gần nhất theo trung điểm chiều cao + cân nặng
-        if (!$matched && $charts->isNotEmpty()) {
-            $matched = $charts->sortBy(function ($row) use ($height, $weight) {
-                $midH = (($row->height_min ?? $height) + ($row->height_max ?? $height)) / 2;
-                $midW = (($row->weight_min ?? $weight) + ($row->weight_max ?? $weight)) / 2;
-                return abs($height - $midH) + abs($weight - $midW) * 1.5;
-            })->first();
-        }
+        // Cùng một thuật toán với trang chi tiết sản phẩm (SizeChart::recommend)
+        $rec = SizeChart::recommend($gender, $height, $weight, $categoryId, $fit);
+        $matched = $rec ? ($rec['row'] + [
+            'exact' => $rec['exact'],
+            'fit' => $rec['fit'],
+            'base_size' => $rec['base_size'],
+            'alternative' => $rec['alternative'],
+            'alternative_note' => $rec['alternative_note'],
+            'note' => $rec['note'],
+        ]) : null;
 
         // Gợi ý sản phẩm đang có sẵn size đó trong kho (product_variants)
         $suggestedProducts = [];
-        if ($matched) {
+        if ($rec) {
             $suggestedProducts = DB::table('products')
                 ->join('product_variants', 'products.id', '=', 'product_variants.product_id')
                 ->where('products.status', 'active')
-                ->where('product_variants.size', $matched->size)
+                ->where('product_variants.size', $rec['size'])
                 ->where('product_variants.quantity', '>', 0)
                 ->when($gender !== 'unisex', function ($q) use ($gender) {
                     $q->whereIn('products.gender', [$gender, 'unisex']);
                 })
-                ->when(!empty($categoryId), function ($q) use ($categoryId) {
+                ->when($categoryId, function ($q) use ($categoryId) {
                     $q->where('products.category_id', $categoryId);
                 })
                 ->select('products.id', 'products.name', 'products.price', 'products.image')
@@ -486,8 +470,8 @@ class ProfileController extends Controller
             'success' => true,
             'recommendation' => $matched,
             'suggested_products' => $suggestedProducts,
-            'message' => $matched
-                ? "Size phù hợp nhất với bạn là {$matched->size}"
+            'message' => $rec
+                ? "Size phù hợp nhất với bạn là {$rec['size']}"
                 : 'Chưa có bảng quy đổi phù hợp, vui lòng tham khảo bảng size chuẩn bên dưới.',
         ]);
     }

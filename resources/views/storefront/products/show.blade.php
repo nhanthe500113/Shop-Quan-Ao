@@ -58,8 +58,8 @@
             isLiked: {{ ($isWishlisted ?? false) ? 'true' : 'false' }},
             isAuthenticated: {{ Auth::check() ? 'true' : 'false' }},
             csrfToken: '{{ csrf_token() }}',
-            savedBody: @js($savedBodyProfile ?? ['height' => '', 'weight' => '']),
-            sizeCharts: @js($sizeCharts ?? [])
+            sizeAdvice: @js($sizeAdvice ?? ['enabled' => false]),
+            adviceUrl: '{{ route('size.advice') }}'
          })">
 
         <nav class="flex items-center gap-1.5 text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">
@@ -167,10 +167,12 @@
                         <label class="text-[11px] font-black text-slate-700 uppercase tracking-wider block">
                             Kích cỡ: <span class="text-[#C1121F]" x-text="selectedSize || 'Tiêu chuẩn'"></span>
                         </label>
-                        <button type="button" @click="showSizeGuide = true" class="text-[11px] font-bold text-[#C1121F] hover:underline transition-colors flex items-center gap-1 cursor-pointer">
-                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 6h18M3 12h18M3 18h18M7 6v3m5-3v4m5-4v3"></path></svg>
-                            Tư vấn & Bảng số đo
-                        </button>
+                        <template x-if="sizeAdvice.enabled">
+                            <button type="button" @click="openSizeGuide()" class="text-[11px] font-bold text-[#C1121F] hover:underline transition-colors flex items-center gap-1 cursor-pointer">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 6h18M3 12h18M3 18h18M7 6v3m5-3v4m5-4v3"></path></svg>
+                                Tư vấn &amp; Bảng số đo
+                            </button>
+                        </template>
                     </div>
 
                     <template x-if="uniqueSizes.length > 0">
@@ -192,6 +194,25 @@
                         </div>
                     </template>
                 </div>
+
+                <!-- Gợi ý size theo số đo đã lưu -->
+                <template x-if="sizeAdvice.enabled">
+                    <div class="-mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                        <template x-if="adviceFits">
+                            <span class="text-[11px] font-bold text-emerald-600">✓ Size <span x-text="selectedSize"></span> phù hợp với số đo của bạn</span>
+                        </template>
+                        <template x-if="hintSize">
+                            <button type="button" @click="applyHint()" class="text-[11px] font-black text-[#C1121F] bg-red-50 hover:bg-red-100 px-2.5 py-1 rounded-full transition-colors cursor-pointer">
+                                Gợi ý cho bạn: size <span x-text="hintSize"></span> &middot; bấm để chọn
+                            </button>
+                        </template>
+                        <template x-if="!advice && !sizeAdvice.has_profile">
+                            <button type="button" @click="openSizeGuide()" class="text-[11px] font-bold text-slate-500 hover:text-[#C1121F] underline-offset-2 hover:underline cursor-pointer">
+                                Chưa chắc chọn size? Nhập chiều cao &amp; cân nặng để được gợi ý
+                            </button>
+                        </template>
+                    </div>
+                </template>
 
                 <!-- Số lượng & Nút Thêm vào giỏ / Mua ngay -->
                 <div class="space-y-2.5 pt-1">
@@ -302,7 +323,8 @@
             </div>
         </section>
 
-        <!-- Modal Tư Vấn & Bảng Số Đo Từ DB size_charts -->
+        <!-- Modal Tư Vấn & Bảng Số Đo (dữ liệu từ DB size_charts, tính toán ở server) -->
+        <template x-if="sizeAdvice.enabled">
         <div x-show="showSizeGuide" style="display: none;" class="fixed inset-0 z-[200] flex items-center justify-center p-4">
             <div x-show="showSizeGuide" x-transition.opacity.duration.300ms @click="showSizeGuide = false" class="absolute inset-0 bg-slate-900/60 backdrop-blur-sm cursor-pointer"></div>
 
@@ -318,83 +340,127 @@
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"></path></svg>
                 </button>
 
-                <h3 class="text-xl font-black text-slate-900 mb-1">Tư Vấn & Bảng Số Đo</h3>
-                <p class="text-[11px] font-semibold text-slate-500 mb-4">Nhập chiều cao và cân nặng để chọn nhanh kích cỡ phù hợp nhất.</p>
+                <h3 class="text-xl font-black text-slate-900 mb-1">Tư Vấn &amp; Bảng Số Đo</h3>
+                <p class="text-[11px] font-semibold text-slate-500 mb-4">Nhập chiều cao và cân nặng để chọn nhanh kích cỡ phù hợp nhất. Số đo của bạn sẽ được lưu lại cho lần sau.</p>
 
-                <!-- Công cụ gợi ý size nhanh -->
-                <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-100 mb-4">
-                    <div class="grid grid-cols-2 gap-2.5 mb-2.5">
+                <!-- Form số đo -->
+                <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-100 mb-4 space-y-3">
+                    <!-- Giới tính: chỉ cần chọn với sản phẩm unisex -->
+                    <template x-if="!sizeAdvice.gender">
+                        <div>
+                            <label class="text-[10px] font-black text-slate-500 uppercase block mb-1">Bảng size áp dụng cho</label>
+                            <div class="grid grid-cols-2 gap-2">
+                                <template x-for="opt in [{k:'male', t:'Nam'}, {k:'female', t:'Nữ'}]" :key="opt.k">
+                                    <button type="button" @click="setBodyGender(opt.k)" class="h-9 rounded-lg text-xs font-black border transition-all cursor-pointer"
+                                            :class="bodyGender === opt.k ? 'bg-[#C1121F] border-[#C1121F] text-white' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-400'" x-text="opt.t"></button>
+                                </template>
+                            </div>
+                        </div>
+                    </template>
+                    <template x-if="sizeAdvice.gender">
+                        <p class="text-[11px] font-bold text-slate-500">Sản phẩm dành cho <span class="text-slate-800" x-text="sizeAdvice.gender === 'male' ? 'Nam' : 'Nữ'"></span> &mdash; dùng bảng size <span x-text="sizeAdvice.gender === 'male' ? 'nam' : 'nữ'"></span>.</p>
+                    </template>
+
+                    <div class="grid grid-cols-2 gap-2.5">
                         <div>
                             <label class="text-[10px] font-black text-slate-500 uppercase block mb-1">Chiều cao (cm)</label>
-                            <input type="number" x-model="bodyHeight" min="120" max="220" placeholder="VD: 170" class="w-full h-9 bg-white border border-slate-200 rounded-lg px-2.5 text-xs font-bold outline-none focus:border-[#C1121F]">
+                            <input type="number" x-model="bodyHeight" @keydown.enter.prevent="fetchAdvice()" min="120" max="220" placeholder="VD: 170" class="w-full h-9 bg-white border border-slate-200 rounded-lg px-2.5 text-xs font-bold outline-none focus:border-[#C1121F]">
                         </div>
                         <div>
                             <label class="text-[10px] font-black text-slate-500 uppercase block mb-1">Cân nặng (kg)</label>
-                            <input type="number" x-model="bodyWeight" min="30" max="160" placeholder="VD: 65" class="w-full h-9 bg-white border border-slate-200 rounded-lg px-2.5 text-xs font-bold outline-none focus:border-[#C1121F]">
+                            <input type="number" x-model="bodyWeight" @keydown.enter.prevent="fetchAdvice()" min="30" max="160" placeholder="VD: 65" class="w-full h-9 bg-white border border-slate-200 rounded-lg px-2.5 text-xs font-bold outline-none focus:border-[#C1121F]">
                         </div>
                     </div>
-                    <div class="flex items-center justify-between gap-2">
-                        <button type="button" @click="findRecommendedSize()" class="bg-[#C1121F] text-white text-[11px] font-black px-4 py-2 rounded-lg hover:bg-red-800 transition-colors cursor-pointer">
-                            Gợi Ý Size Ngay
+
+                    <div>
+                        <label class="text-[10px] font-black text-slate-500 uppercase block mb-1">Bạn thích mặc</label>
+                        <div class="grid grid-cols-3 gap-2">
+                            <template x-for="opt in [{k:'tight', t:'Ôm'}, {k:'regular', t:'Vừa vặn'}, {k:'loose', t:'Rộng'}]" :key="opt.k">
+                                <button type="button" @click="setFit(opt.k)" class="h-9 rounded-lg text-xs font-black border transition-all cursor-pointer"
+                                        :class="bodyFit === opt.k ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-slate-200 text-slate-600 hover:border-slate-400'" x-text="opt.t"></button>
+                            </template>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-3">
+                        <button type="button" @click="fetchAdvice()" :disabled="adviceLoading" class="bg-[#C1121F] text-white text-[11px] font-black px-4 py-2 rounded-lg hover:bg-red-800 transition-colors cursor-pointer disabled:opacity-60">
+                            <span x-text="adviceLoading ? 'Đang tính...' : 'Gợi Ý Size Ngay'"></span>
                         </button>
-                        <template x-if="recommendedSize">
-                            <div class="flex items-center gap-2">
-                                <span class="text-xs font-bold text-slate-700">Gợi ý: <strong class="text-[#C1121F] text-sm" x-text="recommendedSize"></strong></span>
-                                <button type="button" @click="applyRecommendedSize()" class="text-[10px] font-black uppercase bg-emerald-600 text-white px-2.5 py-1 rounded-md hover:bg-emerald-700 cursor-pointer">Chọn size này</button>
-                            </div>
-                        </template>
+                        <span x-show="adviceError" style="display: none;" class="text-[11px] font-bold text-red-600" x-text="adviceError"></span>
                     </div>
                 </div>
 
+                <!-- Kết quả -->
+                <template x-if="advice">
+                    <div class="rounded-2xl border border-red-100 bg-gradient-to-r from-red-50 to-amber-50 p-4 mb-4 space-y-3">
+                        <div class="flex items-center gap-4">
+                            <div class="w-16 h-16 rounded-2xl bg-[#C1121F] text-white flex flex-col items-center justify-center shadow-sm shrink-0">
+                                <span class="text-[9px] font-bold uppercase opacity-80">Size</span>
+                                <span class="text-2xl font-black leading-none" x-text="advice.recommendation.size"></span>
+                            </div>
+                            <div class="min-w-0">
+                                <p class="text-[10px] font-black uppercase tracking-wider text-[#C1121F]" x-text="advice.recommendation.exact ? 'Rất phù hợp với bạn' : 'Size gần nhất với số đo của bạn'"></p>
+                                <p class="text-xs font-semibold text-slate-600 mt-0.5" x-text="advice.recommendation.note"></p>
+                                <p x-show="advice.recommendation.alternative" style="display: none;" class="text-[11px] font-bold text-slate-500 mt-1">Hoặc size <b class="text-slate-800" x-text="advice.recommendation.alternative"></b> <span x-text="advice.recommendation.alternative_note"></span>.</p>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-3 gap-2 text-center bg-white/80 p-2 rounded-xl border border-red-100">
+                            <div><p class="text-[9px] font-bold text-slate-400 uppercase">Ngực</p><p class="text-xs font-black text-slate-800" x-text="advice.recommendation.row.chest_cm ? advice.recommendation.row.chest_cm + ' cm' : '-'"></p></div>
+                            <div><p class="text-[9px] font-bold text-slate-400 uppercase">Eo</p><p class="text-xs font-black text-slate-800" x-text="advice.recommendation.row.waist_cm ? advice.recommendation.row.waist_cm + ' cm' : '-'"></p></div>
+                            <div><p class="text-[9px] font-bold text-slate-400 uppercase">Hông</p><p class="text-xs font-black text-slate-800" x-text="advice.recommendation.row.hip_cm ? advice.recommendation.row.hip_cm + ' cm' : '-'"></p></div>
+                        </div>
+
+                        <!-- Đối chiếu tồn kho của sản phẩm theo màu đang chọn -->
+                        <template x-if="currentAdvice">
+                            <div class="space-y-2">
+                                <p class="text-[11px] font-bold rounded-lg px-3 py-2" :class="currentAdvice.available ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'" x-text="currentAdvice.message"></p>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <button type="button" x-show="currentAdvice.size" @click="applyHint()" class="bg-emerald-600 text-white text-[11px] font-black px-4 py-2 rounded-lg hover:bg-emerald-700 transition-colors cursor-pointer">
+                                        Chọn size <span x-text="currentAdvice.size"></span>
+                                    </button>
+                                    <template x-for="c in (currentAdvice.other_colors || [])" :key="c">
+                                        <button type="button" @click="pickOtherColor(c)" class="text-[11px] font-black text-slate-700 bg-white border border-slate-200 hover:border-[#C1121F] hover:text-[#C1121F] px-3 py-2 rounded-lg transition-colors cursor-pointer">
+                                            Đổi sang màu <span x-text="c"></span>
+                                        </button>
+                                    </template>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                </template>
+
+                <!-- Bảng size từ DB -->
                 <div class="overflow-x-auto rounded-xl border border-slate-200">
                     <table class="w-full text-sm text-left">
-                        <thead class="bg-slate-50 text-slate-700 text-[11px] uppercase tracking-wider font-black">
+                        <thead class="bg-slate-50 text-slate-700 text-[10px] uppercase tracking-wider font-black">
                             <tr>
-                                <th class="px-3 py-2.5 border-b border-slate-200 text-center">Size</th>
-                                <th class="px-3 py-2.5 border-b border-slate-200 border-l">Chiều Cao (cm)</th>
-                                <th class="px-3 py-2.5 border-b border-slate-200 border-l">Cân Nặng (kg)</th>
-                                <th class="px-3 py-2.5 border-b border-slate-200 border-l">Ngực / Eo</th>
+                                <th class="px-2.5 py-2.5 border-b border-slate-200 text-center">Size</th>
+                                <th class="px-2.5 py-2.5 border-b border-slate-200 border-l">Cao (cm)</th>
+                                <th class="px-2.5 py-2.5 border-b border-slate-200 border-l">Nặng (kg)</th>
+                                <th class="px-2.5 py-2.5 border-b border-slate-200 border-l">Ngực</th>
+                                <th class="px-2.5 py-2.5 border-b border-slate-200 border-l">Eo</th>
+                                <th class="px-2.5 py-2.5 border-b border-slate-200 border-l">Hông</th>
                             </tr>
                         </thead>
                         <tbody class="font-semibold text-slate-600 text-xs">
-                            @forelse ($sizeCharts ?? [] as $chart)
-                                <tr class="hover:bg-red-50/50 transition-colors" :class="recommendedSize === '{{ $chart->size }}' ? 'bg-red-50' : ''">
-                                    <td class="px-3 py-2.5 border-b border-slate-100 text-center text-[#C1121F] font-black">{{ $chart->size }}</td>
-                                    <td class="px-3 py-2.5 border-b border-slate-100 border-l">{{ $chart->height_min ?? '-' }} - {{ $chart->height_max ?? '-' }}</td>
-                                    <td class="px-3 py-2.5 border-b border-slate-100 border-l">{{ $chart->weight_min ?? '-' }} - {{ $chart->weight_max ?? '-' }}</td>
-                                    <td class="px-3 py-2.5 border-b border-slate-100 border-l">{{ $chart->chest_cm ?? '-' }} / {{ $chart->waist_cm ?? '-' }} cm</td>
+                            <template x-for="r in chartRows" :key="r.id">
+                                <tr class="transition-colors" :class="advice && advice.recommendation.size === r.size ? 'bg-red-50' : ''">
+                                    <td class="px-2.5 py-2.5 border-b border-slate-100 text-center text-[#C1121F] font-black" x-text="r.size"></td>
+                                    <td class="px-2.5 py-2.5 border-b border-slate-100 border-l" x-text="(r.height_min ?? '-') + ' - ' + (r.height_max ?? '-')"></td>
+                                    <td class="px-2.5 py-2.5 border-b border-slate-100 border-l" x-text="(r.weight_min ?? '-') + ' - ' + (r.weight_max ?? '-')"></td>
+                                    <td class="px-2.5 py-2.5 border-b border-slate-100 border-l" x-text="r.chest_cm ?? '-'"></td>
+                                    <td class="px-2.5 py-2.5 border-b border-slate-100 border-l" x-text="r.waist_cm ?? '-'"></td>
+                                    <td class="px-2.5 py-2.5 border-b border-slate-100 border-l" x-text="r.hip_cm ?? '-'"></td>
                                 </tr>
-                            @empty
-                                <tr>
-                                    <td class="px-4 py-3 border-b border-slate-100 text-center text-[#C1121F] font-black">S</td>
-                                    <td class="px-4 py-3 border-b border-slate-100 border-l">&lt; 165</td>
-                                    <td class="px-4 py-3 border-b border-slate-100 border-l">&lt; 55</td>
-                                    <td class="px-4 py-3 border-b border-slate-100 border-l">-</td>
-                                </tr>
-                                <tr>
-                                    <td class="px-4 py-3 border-b border-slate-100 text-center text-[#C1121F] font-black">M</td>
-                                    <td class="px-4 py-3 border-b border-slate-100 border-l">165 - 172</td>
-                                    <td class="px-4 py-3 border-b border-slate-100 border-l">55 - 65</td>
-                                    <td class="px-4 py-3 border-b border-slate-100 border-l">-</td>
-                                </tr>
-                                <tr>
-                                    <td class="px-4 py-3 border-b border-slate-100 text-center text-[#C1121F] font-black">L</td>
-                                    <td class="px-4 py-3 border-b border-slate-100 border-l">170 - 178</td>
-                                    <td class="px-4 py-3 border-b border-slate-100 border-l">65 - 75</td>
-                                    <td class="px-4 py-3 border-b border-slate-100 border-l">-</td>
-                                </tr>
-                                <tr>
-                                    <td class="px-4 py-3 text-center text-[#C1121F] font-black">XL</td>
-                                    <td class="px-4 py-3 border-l border-slate-100">&gt; 175</td>
-                                    <td class="px-4 py-3 border-l border-slate-100">&gt; 75</td>
-                                    <td class="px-4 py-3 border-l border-slate-100">-</td>
-                                </tr>
-                            @endforelse
+                            </template>
                         </tbody>
                     </table>
                 </div>
+                <p class="text-[10px] font-semibold text-slate-400 mt-2">Số đo mang tính tham khảo. Nếu bạn nằm giữa hai size, hãy chọn size lớn hơn để thoải mái hơn.</p>
             </div>
         </div>
+        </template>
     </div>
 
     <script>
@@ -417,16 +483,25 @@
                 activeTab: 'detail',
                 showSizeGuide: false,
 
-                bodyHeight: config.savedBody?.height || '',
-                bodyWeight: config.savedBody?.weight || '',
-                sizeCharts: config.sizeCharts || [],
-                recommendedSize: '',
+                // Tư vấn size (tính ở server: POST /api/size-advice, số đo được lưu vào hồ sơ)
+                sizeAdvice: config.sizeAdvice || { enabled: false },
+                adviceUrl: config.adviceUrl,
+                bodyGender: config.sizeAdvice?.profile?.gender || 'male',
+                bodyHeight: config.sizeAdvice?.profile?.height || '',
+                bodyWeight: config.sizeAdvice?.profile?.weight || '',
+                bodyFit: config.sizeAdvice?.profile?.fit || 'regular',
+                advice: null,
+                adviceLoading: false,
+                adviceError: '',
 
                 init() {
                     if (this.variants.length > 0) {
                         const firstInStock = this.variants.find(v => v.quantity > 0) || this.variants[0];
                         this.selectedColor = firstInStock.color;
                         this.selectedSize = firstInStock.size;
+                    }
+                    if (this.sizeAdvice.enabled && this.sizeAdvice.has_profile) {
+                        this.fetchAdvice(false, true); // đã lưu số đo -> gợi ý sẵn, không lưu lại, không báo lỗi
                     }
                 },
 
@@ -514,41 +589,117 @@
                     return new Intl.NumberFormat('vi-VN').format(Math.round(amount)) + 'đ';
                 },
 
-                findRecommendedSize() {
-                    const h = Number(this.bodyHeight);
-                    const w = Number(this.bodyWeight);
-                    if (!h || !w) return;
+                // ---------- Tư vấn size
+                get chartGender() {
+                    return this.sizeAdvice.gender || this.bodyGender || 'male';
+                },
 
-                    if (this.sizeCharts.length > 0) {
-                        let matched = this.sizeCharts.find(r => {
-                            const hOk = (!r.height_min || h >= r.height_min) && (!r.height_max || h <= r.height_max);
-                            const wOk = (!r.weight_min || w >= r.weight_min) && (!r.weight_max || w <= r.weight_max);
-                            return hOk && wOk;
-                        });
-                        if (!matched) {
-                            matched = [...this.sizeCharts].sort((a, b) => {
-                                const midHa = ((Number(a.height_min || h) + Number(a.height_max || h)) / 2);
-                                const midWa = ((Number(a.weight_min || w) + Number(a.weight_max || w)) / 2);
-                                const midHb = ((Number(b.height_min || h) + Number(b.height_max || h)) / 2);
-                                const midWb = ((Number(b.weight_min || w) + Number(b.weight_max || w)) / 2);
-                                return (Math.abs(h - midHa) + Math.abs(w - midWa) * 1.5) - (Math.abs(h - midHb) + Math.abs(w - midWb) * 1.5);
-                            })[0];
-                        }
-                        this.recommendedSize = matched ? matched.size : '';
-                    } else {
-                        if (h < 165 && w < 55) this.recommendedSize = 'S';
-                        else if (h <= 172 && w <= 65) this.recommendedSize = 'M';
-                        else if (h <= 178 && w <= 75) this.recommendedSize = 'L';
-                        else this.recommendedSize = 'XL';
+                get chartRows() {
+                    return (this.sizeAdvice.charts || {})[this.chartGender] || [];
+                },
+
+                // Kết quả đối chiếu tồn kho cho màu đang chọn
+                get currentAdvice() {
+                    const colors = this.advice?.product?.colors;
+                    if (!colors || Array.isArray(colors)) return null;
+                    return colors[this.selectedColor] || Object.values(colors)[0] || null;
+                },
+
+                get adviceFits() {
+                    return !!(this.currentAdvice && this.currentAdvice.available && this.currentAdvice.size === this.selectedSize);
+                },
+
+                get hintSize() {
+                    const a = this.currentAdvice;
+                    return a && a.size && a.size !== this.selectedSize ? a.size : '';
+                },
+
+                openSizeGuide() {
+                    this.showSizeGuide = true;
+                    this.adviceError = '';
+                    if (!this.advice && this.bodyHeight && this.bodyWeight) {
+                        this.fetchAdvice(false, true);
                     }
                 },
 
-                applyRecommendedSize() {
-                    if (this.recommendedSize && this.isSizeAvailable(this.recommendedSize)) {
-                        this.selectedSize = this.recommendedSize;
-                        this.showSizeGuide = false;
-                    } else {
-                        alert('Size ' + this.recommendedSize + ' hiện tạm hết với màu đang chọn, bạn vui lòng chọn màu khác!');
+                setBodyGender(g) {
+                    this.bodyGender = g;
+                    this.advice = null;
+                    if (this.bodyHeight && this.bodyWeight) this.fetchAdvice(false, true);
+                },
+
+                setFit(f) {
+                    this.bodyFit = f;
+                    if (this.advice) this.fetchAdvice(true, true);
+                },
+
+                async fetchAdvice(save = true, silent = false) {
+                    const h = parseInt(this.bodyHeight, 10);
+                    const w = parseInt(this.bodyWeight, 10);
+                    if (!h || !w) {
+                        if (!silent) this.adviceError = 'Vui lòng nhập chiều cao và cân nặng.';
+                        return;
+                    }
+                    if (h < 120 || h > 220) { if (!silent) this.adviceError = 'Chiều cao hợp lệ từ 120 đến 220 cm.'; return; }
+                    if (w < 30 || w > 160) { if (!silent) this.adviceError = 'Cân nặng hợp lệ từ 30 đến 160 kg.'; return; }
+
+                    this.adviceLoading = true;
+                    if (!silent) this.adviceError = '';
+
+                    try {
+                        const res = await fetch(this.adviceUrl, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-Requested-With': 'XMLHttpRequest',
+                                'X-CSRF-TOKEN': this.csrfToken
+                            },
+                            body: JSON.stringify({
+                                gender: this.chartGender,
+                                height: h,
+                                weight: w,
+                                fit: this.bodyFit,
+                                product_id: this.productId,
+                                save: save
+                            })
+                        });
+                        const data = await res.json().catch(() => ({}));
+
+                        if (!res.ok || !data.success) {
+                            if (!silent) {
+                                this.adviceError = data.errors ? Object.values(data.errors).flat()[0] : (data.message || 'Không thể tư vấn size lúc này.');
+                                this.advice = null;
+                            }
+                            return;
+                        }
+                        this.advice = data;
+                    } catch (e) {
+                        if (!silent) this.adviceError = 'Lỗi kết nối máy chủ, vui lòng thử lại.';
+                    } finally {
+                        this.adviceLoading = false;
+                    }
+                },
+
+                // Chọn size đã được đối chiếu với tồn kho của màu đang chọn
+                applyHint() {
+                    const a = this.currentAdvice;
+                    if (!a || !a.size) return;
+                    this.selectedSize = a.size;
+                    this.showSizeGuide = false;
+                    if (this.quantity > this.availableStock) {
+                        this.quantity = Math.max(1, this.availableStock);
+                    }
+                },
+
+                // Đổi sang màu khác còn đúng size được gợi ý
+                pickOtherColor(color) {
+                    this.selectColor(color);
+                    const a = this.advice?.product?.colors?.[color];
+                    if (a && a.size) this.selectedSize = a.size;
+                    this.showSizeGuide = false;
+                    if (this.quantity > this.availableStock) {
+                        this.quantity = Math.max(1, this.availableStock);
                     }
                 },
 

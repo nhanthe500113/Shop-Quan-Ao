@@ -7,6 +7,7 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Wishlist;
+use App\Services\SizeAdvisor;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -274,18 +275,9 @@ class ProductController extends Controller
             ];
         })->values();
 
-        // Lấy bảng size từ size_charts phù hợp danh mục/giới tính của sản phẩm
-        $sizeCharts = Schema::hasTable('size_charts')
-            ? DB::table('size_charts')
-                ->whereIn('gender', [$product->gender ?? 'unisex', 'unisex'])
-                ->when($product->category_id, function ($q) use ($product) {
-                    $q->where(function ($sub) use ($product) {
-                        $sub->where('category_id', $product->category_id)->orWhereNull('category_id');
-                    })->orderByRaw('CASE WHEN category_id = ? THEN 0 ELSE 1 END', [$product->category_id]);
-                })
-                ->orderBy('sort_order')
-                ->get()
-            : collect();
+        // Tư vấn size: bảng size theo giới tính (size_charts) + số đo đã lưu của khách.
+        // enabled = false với sản phẩm không có size quần áo (giày, thắt lưng, free size...) -> ẩn công cụ.
+        $sizeAdvice = app(SizeAdvisor::class)->configFor($product);
 
         $relatedProducts = Product::query()
             ->where('status', 'active')
@@ -303,13 +295,12 @@ class ProductController extends Controller
             : [];
 
         $isWishlisted = in_array($product->id, $wishlistedIds, true);
-        $savedBodyProfile = session('user_body_profile', ['height' => '', 'weight' => '']);
-        
+
         return view('storefront.products.show', compact(
             'product',
             'variants',
             'galleryImages',
-            'sizeCharts',
+            'sizeAdvice',
             'relatedProducts',
             'wishlistedIds',
             'isWishlisted',
